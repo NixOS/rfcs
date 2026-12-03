@@ -26,7 +26,7 @@ Moved packages sets will have a common interface
 and their `by-name` directories will be checked in CI
 as well as eventually get `nixpkgs-merge-bot` merging.
 
-Also see Proof-Of-Concept implementation in https://github.com/NixOS/nixpkgs/pull/482538
+Also see Proof-Of-Concept implementation in [nixpkgs/pull/482538](https://github.com/NixOS/nixpkgs/pull/482538).
 
 # Motivation
 [motivation]: #motivation
@@ -79,259 +79,152 @@ in order to get the benefits of the proposed structure. This is future work howe
 
 ## Design
 
-1. Top level package sets _MUST_ have an attribute name that is lowerCamelCase.\
-   This intentionally does not comply with the package naming conventions
-   because package sets are not packages.
+### attribute name and value
 
-2. Top level package sets _MUST_ contain packages (derivations)
-   and _MAY_ contain anything 
-   like functions, booleans, strings or even other small package sets.\
-   All non-packages _SHOULD_ be related to the package set.
+Top level package sets _MUST_ have an attribute name that is lowerCamelCase.\
+This intentionally does not comply with the package naming conventions
+because package sets are not packages.
 
-3. Top level package sets _SHOULD_ be moved to a new directory `pkgs/sets`. For example:
-   - `pkgs/sets/fishPlugins`
-   - `pkgs/sets/haskellPackages`
-   - `pkgs/sets/python3Packages`
-   - ...
+Top level package sets _MUST_ contain packages (derivations)
+and _MAY_ contain anything 
+like functions, booleans, strings or even other small package sets.\
+All non-packages _SHOULD_ be related to the package set.
 
-   This means package sets will have a "canonical name",
-   which will mostly also be the attribute name
-   with a few exceptions for versioned package sets that don't have a default version.
-   E.g. `nextcloud*Packages` will be in `pkgs/sets/nextcloudPackages`,
-     but there is no `pkgs.nextcloudPackages`.
 
-4. Package sets in `pkgs/sets` _MAY_ have a directory `pkgs/sets/<setname>/by-name`
-   which is a sharded directory structure for isolated package definitions
-   as defined by RFC 140.\
-   This sharded structure _MUST_ be checked in the CI by `nixpkgs-vet`
-   and will get the same benefits of `pkgs/by-name`
-   like merge bot maintainer merging, scaleability, isolation and vetting.\
-   The directory `by-name` is not mandatory because not all package sets
-   (e.g. completely generated package sets) have packages that fit into this structure.\
-   The directory `by-name` _MAY_ be empty,
-   but _MUST_ in that case, due to git restrictions,
-   have a marker file (e.g. a `README.md`) preventing the removal of the directory.\
-   e.g.
-   ```
-   pkgs/sets/fishPlugins/by-name
-   ├── as
-   │   ├── async-prompt
-   │   ... └── package.nix
-   ├── au
-   ...
-   └── z
-       └── z
-           └── package.nix
-   ```
+### directory structure `pkgs/sets`
 
-5. Package sets in `pkgs/sets` _MUST_ have a file `pkgs/sets/<setname>/functions.nix`
-   that is an overlay containing definitions of functions.
-   like `buildFishPlugin`, `buildPythonPackage`.\
-   e.g.
-   ```nix
-   final: prev: {
-     buildFooBarPackage = import ./buildFooBarPackage final;
-   }
-   ```
+Top level package sets _SHOULD_ be moved to a new directory `pkgs/sets`. For example:
+- `pkgs/sets/fishPlugins`
+- `pkgs/sets/haskellPackages`
+- `pkgs/sets/python3Packages`
+- ...
 
-6. Package sets in `pkgs/sets` _MUST_ have a file `pkgs/sets/<setname>/aliases.nix`
-   that is an overlay containing aliases for packages in package sets
-   behind `optionalAttrs config.allowAliases`
-   like `top-level/aliases.nix` does for the top-level.\
-   e.g.
-   ```nix
-   final: prev:
-   let
-     inherit (final) lib;
-   in
-   {
-     # (warnAlias would have to move to lib for this)
-     fooo = lib.warnAlias "'fooo' has been renamed to 'foo'" final.foo;
-     awawa_1 = builtins.throw "'awawa_1' has been deprecated, please use a newer version of 'awawa' like 'awawa_2'";
-   }
-   ```
+This means package sets will have a "canonical name",
+which will mostly also be the attribute name
+with a few exceptions for versioned package sets that don't have a default version.
+E.g. `nextcloud*Packages` would belong in `pkgs/sets/nextcloudPackages`,
+but there is no `pkgs.nextcloudPackages`.
 
-7. Package sets in `pkgs/sets` _MUST_ have a file `pkgs/sets/<setname>/manual-packages.nix`
-   that is an overlay containing derivations outside the `by-name` structure.
-   - generated package sets can put their stuff there
-   - the migration of (large) package sets can initially
-     keep the `by-name` structure empty and only fill it gradually,
-     simplifying the migration of large package sets.
+#### `pkgs/sets/<setname>/by-name` (OPTIONAL)
 
-8. There _MUST_ be a new file `pkgs/top-level/package-sets.nix`,
-   that handles automatic calling of most package sets.\
-   It _MUST_ automatically call the `by-name` directory and overlay the
-   `functions.nix`, `manual-packages.nix` and `aliases.nix`.\
-   It MUST assert that each overlay doesn't shadow any attributes
-   from the previous overlays.
-   Assertions like this are already done in nixpkgs, for example for checking
-   that `pkgs/top-level/all-packages.nix` doesn't shadow any attributes in `pkgs/by-name`
-   or that aliases don't shadow any previously defined non-alias attributes.\
-   For an example see [below](#package-sets-nix-example).
-
-9. Package sets in `pkgs/sets` _MAY_ have a file `pkgs/sets/<setname>/packageset.nix`
-   which _MUST_ result in them not being called automatically in `pkgs/top-level/package-sets.nix`.\
-   The `packageset.nix` _MUST_ handle the calling of the `by-name` structure
-   (which should be easy by using `pkgs/top-level/by-name-overlay.nix`)
-   as well as the files `functions.nix`, `aliases.nix` and `manual-packages.nix`.\
-   The `packageset.nix`, like `pkgs/top-level/package-sets.nix`, _MUST_ assert that
-   each overlay doesn't shadow any attributes from the previous overlays.\
-   The file `packageset.nix` is not automatically called, so
-   there is no need to place any more restrictions on this file,
-   which allows package sets to be flexible.
-   The `packageset.nix` is especially useful for versioned package set,
-   but could also be used for other package sets that need special handling.\
-   e.g.
-   ```nix
-   {
-     lib,
-     newScope,
-   }:
-   foo:
-   let
-     dirname = "fooPackages";
-   in
-   lib.pipe (x: { inherit foo; }) [
-     # overlay all autocalled by-name packages
-     (lib.extends (
-       self: super:
-       let
-         res = import ../../top-level/by-name-overlay.nix ./by-name self super;
-         conflictingAttrs = lib.intersectAttrs res super;
-       in
-       assert lib.assertMsg (conflictingAttrs == { }) (
-         "The following attributes were defined both in `pkgs/sets/${dirname}/by-name` and elsewhere: "
-         + "${lib.concatStringsSep ", " (lib.attrNames conflictingAttrs)}"
-       );
-       res
-     ))
-
-     # overlay functions
-     (lib.extends (
-       self: super:
-       let
-         res = import ./functions.nix self super;
-         conflictingAttrs = lib.intersectAttrs res super;
-       in
-       assert lib.assertMsg (conflictingAttrs == { }) (
-         "The following attributes were defined both in `pkgs/sets/${dirname}/functions.nix` and elsewhere, "
-         + "most likely in `pkgs/sets/${dirname}/by-name/`: "
-         + (lib.concatStringsSep ", " (lib.attrNames conflictingAttrs))
-       );
-       res
-     ))
-
-     # overlay manual packages
-     (lib.extends (
-       self: super:
-       let
-         res = import ./manual-packages.nix self super;
-         conflictingAttrs = lib.intersectAttrs res super;
-       in
-       assert lib.assertMsg (conflictingAttrs == { }) (
-         "The following attributes were defined both in `pkgs/sets/${dirname}/manual-packages.nix` and elsewhere, "
-         + "most likely in `pkgs/sets/${dirname}/by-name/` or `pkgs/sets/${dirname}/functions.nix`: "
-         + (lib.concatStringsSep ", " (lib.attrNames conflictingAttrs))
-       );
-       res
-     ))
-
-     # overlay aliases
-     (lib.extends (
-       self: super:
-       let
-         res = import ./aliases.nix self super;
-         conflictingAttrs = builtins.intersectAttrs res super;
-       in
-       assert lib.assertMsg (conflictingAttrs == { }) (
-         "The following attributes were defined both in `pkgs/sets/${dirname}/aliases.nix` and elsewhere, "
-         + "most likely in `pkgs/sets/${dirname}/by-name/`, `pkgs/sets/${dirname}/functions.nix` or `pkgs/sets/${dirname}/manual-packages.nix`: "
-         + (lib.concatStringsSep ", " (lib.attrNames conflictingAttrs))
-       );
-       (lib.optionalAttrs config.allowAliases res)
-     ))
-
-     # make a new scope
-     (lib.makeScope self.newScope)
-   ]
-   ```
-
-10. Package sets _MAY_ define a top-level function
-    wrapping the `packageset.nix` e.g.
-    ```nix
-    {
-      pythonPackagesFor = callPackage ../sets/pythonPackages/packageset.nix {};
-    }
-    ```
-    this function is useful for creating different versions of the package set.
-
-11. Versioned package sets _MAY_ be in `passthru` of the package that they depend on e.g.
-    ```nix
-    {
-      lib,
-      stdenv,
-      # ...
-      pythonPackgesFor,
-      # ...
-    }:
-    stdenv.mkDerivation (finalAttrs: {
-      # ...
-      passthru.pkgs = pythonPackagesFor finalAttrs.finalPackage;
-      # ...
-    })
-    ```
-
-### The full directory layout could look like
+Package sets in `pkgs/sets` _MAY_ have a directory `pkgs/sets/<setname>/by-name`
+which is a sharded directory structure for isolated package definitions
+as defined by RFC 140.\
+This sharded structure _MUST_ be checked in the CI by `nixpkgs-vet`
+and will get the same benefits of `pkgs/by-name`
+like merge bot maintainer merging, scaleability, isolation and vetting.\
+The directory `by-name` is not mandatory because not all package sets
+(e.g. completely generated package sets) have packages that fit into this structure.\
+The directory `by-name` _MAY_ be empty,
+but _MUST_ in that case, due to git restrictions,
+have a marker file (e.g. a `README.md`) preventing the removal of the directory.\
+<details>
+<summary>e.g.</summary>
 
 ```
-pkgs
-├── sets
-│   ├── fishPlugins
-│   │   ├── by-name
-│   │   │   ├── as
-│   │   │   │   ├── async-prompt
-│   │   │   │   ... └── package.nix
-│   │   │   ├── au
-│   │   │   ...
-│   │   │   └── z
-│   │   │       └── z
-│   │   │           └── package.nix
-│   │   ├── aliases.nix
-│   │   ├── functions.nix
-│   │   ├── manual-packages.nix
-│   │   └── mkFishPlugin.nix (could also be inlined in functions.nix)
-│   │
-│   ├── python3Packages
-│   │   ├── by-name
-│   │   │   ├── a2
-│   │   │   │   └── a2wsgi
-│   │   │   │       └── package.nix
-│   │   │   ├── aa
-│   │   │   ...
-│   │   │   └── zx
-│   │   │       ├── zxcvbn
-│   │   │       │   └── package.nix
-│   │   │       ├── zxcvbn-rs-py
-│   │   │       │   └── package.nix
-│   │   │       └── zxing-cpp
-│   │   │           └── package.nix
-│   │   ├── functions (could also be inlined in functions.nix)
-│   │   │   ├── buildPythonApplication.nix
-│   │   │   └── buildPythonPackage.nix
-│   │   ├── aliases.nix
-│   │   ├── functions.nix
-│   │   ├── manual-packages.nix
-│   │   └── packageset.nix ← entrypoint for versioned python3Packages
-│   ...
-└── top-level
-    ├── aliases.nix ← aliases for deprecated versions of package sets
-    ├── by-name-overlay.nix ← used to autocall sharded packages (no change required)
-    ...
-    └── package-sets.nix ← calls all package sets in pkgs/sets
+pkgs/sets/fishPlugins/by-name
+├── as
+│   ├── async-prompt
+│   ... └── package.nix
+├── au
+...
+└── z
+    └── z
+        └── package.nix
 ```
 
-### `pkgs/top-level/package-sets.nix` could look like
-[package-sets.nix example]: (#package-sets-nix-example)
+</details>
+
+#### `pkgs/sets/<setname>/functions.nix` (REQUIRED)
+
+Package sets in `pkgs/sets` _MUST_ have a file `pkgs/sets/<setname>/functions.nix`
+that is an overlay containing definitions of functions.
+like `buildFishPlugin`, `buildPythonPackage`.\
+<details>
+<summary>e.g.</summary>
+
+```nix
+final: prev: {
+  buildFooBarPackage = import ./buildFooBarPackage final;
+}
+```
+
+</details>
+
+#### `pkgs/sets/<setname>/aliases.nix` (REQUIRED)
+
+Package sets in `pkgs/sets` _MUST_ have a file `pkgs/sets/<setname>/aliases.nix`
+that is an overlay containing aliases for packages in package sets
+behind `optionalAttrs config.allowAliases`
+like `top-level/aliases.nix` does for the top-level.\
+<details>
+<summary>e.g.</summary>
+
+```nix
+final: prev:
+let
+  inherit (final) lib;
+in
+{
+  # (warnAlias would have to move to lib for this)
+  fooo = lib.warnAlias "'fooo' has been renamed to 'foo'" final.foo;
+  awawa_1 = builtins.throw "'awawa_1' has been deprecated, please use a newer version of 'awawa' like 'awawa_2'";
+}
+```
+
+</details>
+
+#### `pkgs/sets/<setname>/manual-packages.nix` (REQUIRED)
+
+Package sets in `pkgs/sets` _MUST_ have a file `pkgs/sets/<setname>/manual-packages.nix`
+that is an overlay containing derivations outside the `by-name` structure.
+- generated package sets can put their stuff there
+- the migration of (large) package sets can initially
+  keep the `by-name` structure empty and only fill it gradually,
+  simplifying the migration of large package sets.
+  
+<details>
+<summary>e.g.</summary>
+
+```nix
+self: super:
+let
+  generated = builtins.fromJSON (builtins.readFile ./generated.json);
+in
+builtins.mapAttrs # wrap
+  (name: value: self.callPackage ({ mkFooDerivation }: mkFooDerivation value))
+  generated
+```
+
+or
+
+```nix
+self: super:
+let
+  inherit (self) callPackage;
+in
+{
+  _67 = callPackage ./non-by-name/64.nix { };
+  # ...
+}
+```
+
+</details>
+
+### top-level overlay for package sets `pkgs/top-level/package-sets.nix`
+
+There _MUST_ be a new file `pkgs/top-level/package-sets.nix`,
+that handles automatic calling of most package sets.\
+It _MUST_ automatically call the `by-name` directory and overlay the
+`functions.nix`, `manual-packages.nix` and `aliases.nix`.\
+It MUST assert that each overlay doesn't shadow any attributes
+from the previous overlays.
+Assertions like this are already done in nixpkgs, for example for checking
+that `pkgs/top-level/all-packages.nix` doesn't shadow any attributes in `pkgs/by-name`
+or that aliases don't shadow any previously defined non-alias attributes.\
+
+<details>
+<summary>e.g.</summary>
 
 ```nix
 self: super:
@@ -434,6 +327,175 @@ lib.pipe ../sets [
   pypy311Packages = self.pypy311.pkgs;
   pypy3Packages = self.pypy3.pkgs;
 }
+```
+
+</details>
+
+### entrypoint for versioned package sets `pkgs/sets/<setname>/packageset.nix` (OPTIONAL)
+
+Package sets in `pkgs/sets` _MAY_ have a file `pkgs/sets/<setname>/packageset.nix`
+which _MUST_ result in them not being called automatically in `pkgs/top-level/package-sets.nix`.\
+The `packageset.nix` _MUST_ handle the calling of the `by-name` structure
+(which should be easy by using `pkgs/top-level/by-name-overlay.nix`)
+as well as the files `functions.nix`, `aliases.nix` and `manual-packages.nix`.\
+The `packageset.nix`, like `pkgs/top-level/package-sets.nix`, _MUST_ assert that
+each overlay doesn't shadow any attributes from the previous overlays.\
+The file `packageset.nix` is not automatically called, so
+there is no need to place any more restrictions on this file,
+which allows package sets to be flexible.
+The `packageset.nix` is especially useful for versioned package set,
+but could also be used for other package sets that need special handling.\
+<details>
+<summary>e.g.</summary>
+
+```nix
+{
+  lib,
+  newScope,
+}:
+foo:
+let
+  dirname = "fooPackages";
+in
+lib.pipe (x: { inherit foo; }) [
+  # overlay all autocalled by-name packages
+  (lib.extends (
+    self: super:
+    let
+      res = import ../../top-level/by-name-overlay.nix ./by-name self super;
+      conflictingAttrs = lib.intersectAttrs res super;
+    in
+    assert lib.assertMsg (conflictingAttrs == { }) (
+      "The following attributes were defined both in `pkgs/sets/${dirname}/by-name` and elsewhere: "
+      + "${lib.concatStringsSep ", " (lib.attrNames conflictingAttrs)}"
+    );
+    res
+  ))
+
+  # overlay functions
+  (lib.extends (
+    self: super:
+    let
+      res = import ./functions.nix self super;
+      conflictingAttrs = lib.intersectAttrs res super;
+    in
+    assert lib.assertMsg (conflictingAttrs == { }) (
+      "The following attributes were defined both in `pkgs/sets/${dirname}/functions.nix` and elsewhere, "
+      + "most likely in `pkgs/sets/${dirname}/by-name/`: "
+      + (lib.concatStringsSep ", " (lib.attrNames conflictingAttrs))
+    );
+    res
+  ))
+
+  # overlay manual packages
+  (lib.extends (
+    self: super:
+    let
+      res = import ./manual-packages.nix self super;
+      conflictingAttrs = lib.intersectAttrs res super;
+    in
+    assert lib.assertMsg (conflictingAttrs == { }) (
+      "The following attributes were defined both in `pkgs/sets/${dirname}/manual-packages.nix` and elsewhere, "
+      + "most likely in `pkgs/sets/${dirname}/by-name/` or `pkgs/sets/${dirname}/functions.nix`: "
+      + (lib.concatStringsSep ", " (lib.attrNames conflictingAttrs))
+    );
+    res
+  ))
+
+  # overlay aliases
+  (lib.extends (
+    self: super:
+    let
+      res = import ./aliases.nix self super;
+      conflictingAttrs = builtins.intersectAttrs res super;
+    in
+    assert lib.assertMsg (conflictingAttrs == { }) (
+      "The following attributes were defined both in `pkgs/sets/${dirname}/aliases.nix` and elsewhere, "
+      + "most likely in `pkgs/sets/${dirname}/by-name/`, `pkgs/sets/${dirname}/functions.nix` or `pkgs/sets/${dirname}/manual-packages.nix`: "
+      + (lib.concatStringsSep ", " (lib.attrNames conflictingAttrs))
+    );
+    (lib.optionalAttrs config.allowAliases res)
+  ))
+
+  # make a new scope
+  (lib.makeScope self.newScope)
+]
+```
+
+</details>
+
+Package sets _MAY_ define a top-level function
+wrapping the `packageset.nix` e.g.
+```nix
+{
+  pythonPackagesFor = callPackage ../sets/pythonPackages/packageset.nix {};
+}
+```
+this function is useful for creating different versions of the package set.
+
+Versioned package sets _MAY_ be in `passthru` of the package that they depend on e.g.
+```nix
+{
+  lib,
+  stdenv,
+  # ...
+  pythonPackgesFor,
+  # ...
+}:
+stdenv.mkDerivation (finalAttrs: {
+  # ...
+  passthru.pkgs = pythonPackagesFor finalAttrs.finalPackage;
+  # ...
+})
+```
+
+### The full directory layout could look like
+
+```
+pkgs
+├── sets
+│   ├── fishPlugins
+│   │   ├── by-name
+│   │   │   ├── as
+│   │   │   │   ├── async-prompt
+│   │   │   │   ... └── package.nix
+│   │   │   ├── au
+│   │   │   ...
+│   │   │   └── z
+│   │   │       └── z
+│   │   │           └── package.nix
+│   │   ├── aliases.nix
+│   │   ├── functions.nix
+│   │   ├── manual-packages.nix
+│   │   └── mkFishPlugin.nix (could also be inlined in functions.nix)
+│   │
+│   ├── python3Packages
+│   │   ├── by-name
+│   │   │   ├── a2
+│   │   │   │   └── a2wsgi
+│   │   │   │       └── package.nix
+│   │   │   ├── aa
+│   │   │   ...
+│   │   │   └── zx
+│   │   │       ├── zxcvbn
+│   │   │       │   └── package.nix
+│   │   │       ├── zxcvbn-rs-py
+│   │   │       │   └── package.nix
+│   │   │       └── zxing-cpp
+│   │   │           └── package.nix
+│   │   ├── functions (could also be inlined in functions.nix)
+│   │   │   ├── buildPythonApplication.nix
+│   │   │   └── buildPythonPackage.nix
+│   │   ├── aliases.nix
+│   │   ├── functions.nix
+│   │   ├── manual-packages.nix
+│   │   └── packageset.nix ← entrypoint for versioned python3Packages
+│   ...
+└── top-level
+    ├── aliases.nix ← aliases for deprecated versions of package sets
+    ├── by-name-overlay.nix ← used to autocall sharded packages (no change required)
+    ...
+    └── package-sets.nix ← calls all package sets in pkgs/sets
 ```
 
 # Examples and Interactions
