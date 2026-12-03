@@ -73,7 +73,7 @@ This has worked surprisingly well in many cases, but is not sound in general wit
 For output-to-output references this can be avoided by imperatively submitting outputs to Nix, and getting back store paths on each submission.
 Derivation builders can then use those received store paths to prepare the next output however they like.
 
-This has now been implemented as the `builder-rpc-v0` system feature, which is merged but not yet in a release.
+This has now been implemented as the `builder-rpc-v0` system feature, as of Nix 2.36.
 The [manual][building-ipc] describes this concurrent processing via IPC, and the new [`nix store submit-output`] command.
 The current implementation exposes a limited form of the Nix daemon socket to the builder.
 Builders may speak the Nix daemon protocol themselves, or just use the `nix store add` and `nix store submit-output` commands.
@@ -265,31 +265,31 @@ Many of these benefit from things like a deep build trace caching layer, to figu
 Since there is a wide policy space --- actually it is sound to delete any individual shallow build trace entry at any time (e.g. with [`nix store build-trace delete`]) --- and since this would effectively depend on (customizable) versions of the caching logic above, this is also deferred for now.
 
 <!-- Link references -->
-[content-addressed derivations]: https://releases.nixos.org/nix/nix-2.35.2/manual/development/experimental-features.html#xp-feature-ca-derivations
-[dynamic derivations]: https://releases.nixos.org/nix/nix-2.35.2/manual/development/experimental-features.html#xp-feature-dynamic-derivations
-[content-address]: https://releases.nixos.org/nix/nix-2.35.2/manual/store/store-object/content-address.html
-[dyn-drv]: https://releases.nixos.org/nix/nix-2.35.2/manual/store/derivation/index.html#dynamic
-[Store chapter]: https://releases.nixos.org/nix/nix-2.35.2/manual/store/index.html
-[build-trace]: https://releases.nixos.org/nix/nix-2.35.2/manual/store/build-trace.html
+[content-addressed derivations]: https://releases.nixos.org/nix/nix-2.36.0/manual/development/experimental-features.html#xp-feature-ca-derivations
+[dynamic derivations]: https://releases.nixos.org/nix/nix-2.36.0/manual/development/experimental-features.html#xp-feature-dynamic-derivations
+[content-address]: https://releases.nixos.org/nix/nix-2.36.0/manual/store/store-object/content-address.html
+[dyn-drv]: https://releases.nixos.org/nix/nix-2.36.0/manual/store/derivation/index.html#dynamic
+[Store chapter]: https://releases.nixos.org/nix/nix-2.36.0/manual/store/index.html
+[build-trace]: https://releases.nixos.org/nix/nix-2.36.0/manual/store/build-trace.html
 [#11928]: https://github.com/NixOS/nix/issues/11928
 [PR #13768]: https://github.com/NixOS/nix/pull/13768
 [Varlink]: https://varlink.org/
 [laut]: https://github.com/mschwaig/laut
 [reproducibility.nixos.social]: https://reproducibility.nixos.social/
 [closure-integrity]: https://github.com/obsidiansystems/nix/tree/closure-integrity
-[resolution]: https://releases.nixos.org/nix/nix-2.35.2/manual/store/resolution.html
-[self-references]: https://releases.nixos.org/nix/nix-2.35.2/manual/store/store-object/content-address.html#self-references
-[ca-outputs]: https://releases.nixos.org/nix/nix-2.35.2/manual/store/derivation/outputs/content-address.html
-[fixed]: https://releases.nixos.org/nix/nix-2.35.2/manual/store/derivation/outputs/content-address.html#fixed
-[floating]: https://releases.nixos.org/nix/nix-2.35.2/manual/store/derivation/outputs/content-address.html#floating
-[structured attrs]: https://releases.nixos.org/nix/nix-2.35.2/manual/store/derivation/index.html#structured-attrs
-[derivation-json]: https://releases.nixos.org/nix/nix-2.35.2/manual/protocols/json/derivation/index.html
-[build-trace-entry-json]: https://releases.nixos.org/nix/nix-2.35.2/manual/protocols/json/build-trace-entry.html
-[`nix derivation add`]: https://releases.nixos.org/nix/nix-2.35.2/manual/command-ref/new-cli/nix3-derivation-add.html
-[`nix store build-trace`]: https://releases.nixos.org/nix/nix-2.35.2/manual/command-ref/new-cli/nix3-store-build-trace.html
-[`nix store build-trace delete`]: https://nix.dev/manual/nix/development/command-ref/new-cli/nix3-store-build-trace-delete.html
-[building-traditional]: https://releases.nixos.org/nix/nix-2.35.2/manual/store/building.html#traditional-post-build-processing
-[building-ipc]: https://nix.dev/manual/nix/development/store/building.html#concurrent-processing-via-ipc
-[`nix store submit-output`]: https://nix.dev/manual/nix/development/command-ref/new-cli/nix3-store-submit-output.html
+[resolution]: https://releases.nixos.org/nix/nix-2.36.0/manual/store/resolution.html
+[self-references]: https://releases.nixos.org/nix/nix-2.36.0/manual/store/store-object/content-address.html#self-references
+[ca-outputs]: https://releases.nixos.org/nix/nix-2.36.0/manual/store/derivation/outputs/content-address.html
+[fixed]: https://releases.nixos.org/nix/nix-2.36.0/manual/store/derivation/outputs/content-address.html#fixed
+[floating]: https://releases.nixos.org/nix/nix-2.36.0/manual/store/derivation/outputs/content-address.html#floating
+[structured attrs]: https://releases.nixos.org/nix/nix-2.36.0/manual/store/derivation/index.html#structured-attrs
+[derivation-json]: https://releases.nixos.org/nix/nix-2.36.0/manual/protocols/json/derivation/index.html
+[build-trace-entry-json]: https://releases.nixos.org/nix/nix-2.36.0/manual/protocols/json/build-trace-entry.html
+[`nix derivation add`]: https://releases.nixos.org/nix/nix-2.36.0/manual/command-ref/new-cli/nix3-derivation-add.html
+[`nix store build-trace`]: https://releases.nixos.org/nix/nix-2.36.0/manual/command-ref/new-cli/nix3-store-build-trace.html
+[`nix store build-trace delete`]: https://releases.nixos.org/nix/nix-2.36.0/manual/command-ref/new-cli/nix3-store-build-trace-delete.html
+[building-traditional]: https://releases.nixos.org/nix/nix-2.36.0/manual/store/building.html#traditional-post-build-processing
+[building-ipc]: https://releases.nixos.org/nix/nix-2.36.0/manual/store/building.html#concurrent-processing-via-ipc
+[`nix store submit-output`]: https://releases.nixos.org/nix/nix-2.36.0/manual/command-ref/new-cli/nix3-store-submit-output.html
 [Build Systems à la Carte]: https://dl.acm.org/doi/10.1145/3236774
-[ATerm]: https://releases.nixos.org/nix/nix-2.35.2/manual/protocols/derivation-aterm.html
+[ATerm]: https://releases.nixos.org/nix/nix-2.36.0/manual/protocols/derivation-aterm.html
