@@ -117,7 +117,7 @@ The directory `by-name` is not mandatory because not all package sets
 (e.g. completely generated package sets) have packages that fit into this structure.\
 The directory `by-name` _MAY_ be empty,
 but _MUST_ in that case, due to git restrictions,
-have a marker file (e.g. a `README.md`) preventing the removal of the directory.\
+have a marker file (e.g. a `README.md`) preventing the removal of the directory.
 <details>
 <summary>e.g.</summary>
 
@@ -139,7 +139,7 @@ pkgs/sets/fishPlugins/by-name
 
 Package sets in `pkgs/sets` _MUST_ have a file `pkgs/sets/<setname>/functions.nix`
 that is an overlay containing definitions of functions.
-like `buildFishPlugin`, `buildPythonPackage`.\
+like `buildFishPlugin`, `buildPythonPackage`.
 <details>
 <summary>e.g.</summary>
 
@@ -156,7 +156,7 @@ final: prev: {
 Package sets in `pkgs/sets` _MUST_ have a file `pkgs/sets/<setname>/aliases.nix`
 that is an overlay containing aliases for packages in package sets
 behind `optionalAttrs config.allowAliases`
-like `top-level/aliases.nix` does for the top-level.\
+like `top-level/aliases.nix` does for the top-level.
 <details>
 <summary>e.g.</summary>
 
@@ -182,7 +182,7 @@ that is an overlay containing derivations outside the `by-name` structure.
 - the migration of (large) package sets can initially
   keep the `by-name` structure empty and only fill it gradually,
   simplifying the migration of large package sets.
-  
+
 <details>
 <summary>e.g.</summary>
 
@@ -221,8 +221,7 @@ It MUST assert that each overlay doesn't shadow any attributes
 from the previous overlays.
 Assertions like this are already done in nixpkgs, for example for checking
 that `pkgs/top-level/all-packages.nix` doesn't shadow any attributes in `pkgs/by-name`
-or that aliases don't shadow any previously defined non-alias attributes.\
-
+or that aliases don't shadow any previously defined non-alias attributes.
 <details>
 <summary>e.g.</summary>
 
@@ -344,7 +343,7 @@ The file `packageset.nix` is not automatically called, so
 there is no need to place any more restrictions on this file,
 which allows package sets to be flexible.
 The `packageset.nix` is especially useful for versioned package set,
-but could also be used for other package sets that need special handling.\
+but could also be used for other package sets that need special handling.
 <details>
 <summary>e.g.</summary>
 
