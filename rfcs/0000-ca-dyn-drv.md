@@ -50,30 +50,36 @@ These decisions are informed by the experience we've had in the past few years.
 
 ### Shallow traces only in the build trace
 
-As described in the [manual][build-trace] (see also [#11896]), the main *build trace* should only contain resolved derivations for keys.
+As described in the [manual][build-trace], the main *build trace* should only contain [resolved][resolution] derivations for keys.
 (In the [Build Systems à la Carte] paper terminology, these are called "shallow traces".)
 This ensures we have a complete small-step trace which is possible to audit, and makes avoiding various soundness issues much easier.
+Shallow traces have been implemented as of Nix 2.35.
 
 The use of shallow traces should better integrate with tools and projects like [reproducibility.nixos.social] where the aim is to track full bit-for-bit reproducibility.
 
-### Build trace should use derivation paths
+### Build trace uses derivation paths
 
-For most of CA derivations' history so far, the build trace has used derivation hashes and not regular store paths for referring to derivations in its keys (see [#11897]).
+For most of CA derivations' history, the build trace used derivation hashes and not regular store paths for referring to derivations in its keys.
 It is very unwieldy to introduce a second way of addressing derivations not used by the rest of Nix, and, as it turns out, it is also wholly unnecessary.
 
-Along with the switch to shallow traces, the switch back to regular derivation paths will soon be implemented.
+The switch back to regular derivation paths has also been implemented as of Nix 2.35.
+See the [build trace entry JSON format][build-trace-entry-json], and the [`nix store build-trace`] commands.
 
 ### RPC to avoid hash rewriting
 
-For the past few years, Nix has readily rewritten outputs for content-addressing derivations.
+For the past few years, Nix has readily rewritten outputs for [content-addressing derivations][ca-outputs] (see [traditional post-build processing][building-traditional]).
 This has worked surprisingly well in many cases, but is not sound in general without Nix understanding every on-disk format it encounters, which is not feasible if hard-coded, and too much work for now if soft-coded.
 
 For output-to-output references this can be avoided by imperatively submitting outputs to Nix, and getting back store paths on each submission.
 Derivation builders can then use those received store paths to prepare the next output however they like.
 
-We have a draft of what the RPC layer should look like in [PR #13768].
-This currently uses [Varlink], which is an easy-to-use style of JSON RPC.
-Ease of use is an important concern since arbitrary user-written derivations would be using this format.
+This has now been implemented as the `builder-rpc-v0` system feature, which is merged but not yet in a release.
+The [manual][building-ipc] describes this concurrent processing via IPC, and the new [`nix store submit-output`] command.
+The current implementation exposes a limited form of the Nix daemon socket to the builder.
+Builders may speak the Nix daemon protocol themselves, or just use the `nix store add` and `nix store submit-output` commands.
+
+Ease of use is an important concern since arbitrary user-written derivations would be using this protocol.
+We also have a draft of a [Varlink]-based interface, an easy-to-use style of JSON RPC, in [PR #13768].
 
 Self-references, however, are not addressed with this approach.
 We can support them as an extension to the RPC protocol, but this would fundamentally work in the same way as before, with Nix rewriting self-references (though it would still not need to go back to rewriting output-to-output references).
@@ -87,7 +93,7 @@ Since we need an RPC protocol for content-addressing derivations, per the above,
 Only one additional operation is needed, which is inserting a derivation.
 
 The old approach had the builder submit a store object serialization for the derivation.
-The new approach is for the user to just submit a derivation in JSON format.
+The new approach is for the user to just submit a derivation in [JSON format][derivation-json] (e.g. with [`nix derivation add`]).
 Firstly, this is easier.
 Secondly, this decouples the canonical serialization format of derivations from the RPC format.
 For example, the submitted JSON (like any RPC request) doesn't need to be in some exact normal form.
@@ -121,15 +127,15 @@ Decisions we might consider:
 - Separation of concerns
 
   It would be nice to move some of the complexity out of the derivation format altogether.
-  For example, perhaps structured attrs could be "desugared" away, so we are back to just caring about arbitrary files and environment variables.
-  Or it would be nice for fixed-output derivations to just be floating content-addressing derivations with a separate assertion step.
+  For example, perhaps [structured attrs] could be "desugared" away, so we are back to just caring about arbitrary files and environment variables.
+  Or it would be nice for [fixed-output derivations][fixed] to just be [floating content-addressing derivations][floating] with a separate assertion step.
 
 Since (as described above) it is much easier to migrate the build trace, we don't need to figure out all these things at once.
 We can instead see content-addressing as beginning a brief period of experimentation with the derivation format, rather than working really hard to fix everything with a single "v2" and delaying everything until then.
 
 ### Build trace signature format
 
-Even after the switch to shallow traces and derivation path keys is implemented, the existing build trace format will still have some other questionable decisions.
+Even with the switch to shallow traces and derivation path keys implemented, the existing build trace format still has some other questionable decisions.
 For example, separate outputs are still signed separately, even though they are all built together.
 Also the signature schema is rudimentary, and not yet compatible with requirements around attribution, reproducibility-verification and remote attestation.
 
@@ -141,7 +147,7 @@ Note: This will probably result in Nix's "build result" data structure starting 
 ### Whither self-references
 
 This is the biggest uncertain question, in my mind.
-As discussed above, there is no way to support [self-references][content-address] for content-addressed derivation outputs without some sort of Nix-side rewriting.
+As discussed above, there is no way to support [self-references] for content-addressed derivation outputs without some sort of Nix-side rewriting.
 And currently, Nixpkgs is full of self-references.
 
 There are a few ways this can play out:
@@ -191,16 +197,16 @@ The two actually dovetail perfectly, as Hydra will also be useful for larger-sca
 
 ### Hydra support
 
-Hydra is currently undergoing a major overhaul with a new "queue runner" implementation in Rust.
-This should soon (late December / early January) be put into production on hydra.nixos.org.
-Once it lands, it is the perfect time to implement new features, now atop a much easier to maintain foundation.
+Hydra has undergone a major overhaul with a new "queue runner" implementation in Rust.
+This has been in production on hydra.nixos.org since June 2026.
+Now that it has landed, it is the perfect time to implement new features, atop a much easier to maintain foundation.
 
-Hydra has had some content-addressing support for a while, but with the build trace change described above that we've already committed to, this will need to be reworked.
-We'll do that.
+Hydra has had some content-addressing support for a while, and it has now been reworked for the build trace changes described above.
+Content-addressing derivations are, however, not yet enabled on hydra.nixos.org.
 
-Hydra has never had support for dynamic derivations, but a chief aim of the new queue runner is for much more efficient handling of many concurrent build jobs.
+A chief aim of the new queue runner is much more efficient handling of many concurrent build jobs.
 This is fantastic timing, as the biggest uncertainty around dynamic derivations is the scalability of many more, smaller derivations.
-Dynamic derivations should be implemented in Hydra too, after its content-addressing support is reworked.
+The new queue runner also supports dynamic derivations, though like content-addressing derivations, they are not yet enabled on hydra.nixos.org.
 
 ### Evaluate self-references situation
 
@@ -256,22 +262,34 @@ It is deferred for now.
 
 Very similarly, there are many possible policies one might wish to have to clean up a shallow build trace.
 Many of these benefit from things like a deep build trace caching layer, to figure out which small steps are relevant to the big steps one conceptually has as GC roots.
-Since there is a wide policy space --- actually it is sound to delete any individual shallow build trace entry at any time --- and since this would effectively depend on (customizable) versions of the caching logic above, this is also deferred for now.
+Since there is a wide policy space --- actually it is sound to delete any individual shallow build trace entry at any time (e.g. with [`nix store build-trace delete`]) --- and since this would effectively depend on (customizable) versions of the caching logic above, this is also deferred for now.
 
 <!-- Link references -->
-[content-addressed derivations]: https://releases.nixos.org/nix/nix-2.33.0/manual/development/experimental-features.html#xp-feature-ca-derivations
-[dynamic derivations]: https://releases.nixos.org/nix/nix-2.33.0/manual/development/experimental-features.html#xp-feature-dynamic-derivations
-[content-address]: https://releases.nixos.org/nix/nix-2.33.0/manual/store/store-object/content-address.html
-[dyn-drv]: https://releases.nixos.org/nix/nix-2.33.0/manual/store/derivation/index.html#extending-the-model-to-be-higher-order
-[Store chapter]: https://releases.nixos.org/nix/nix-2.33.0/manual/store/index.html
-[build-trace]: https://releases.nixos.org/nix/nix-2.33.0/manual/store/build-trace.html
-[#11896]: https://github.com/NixOS/nix/issues/11896
-[#11897]: https://github.com/NixOS/nix/issues/11897
+[content-addressed derivations]: https://releases.nixos.org/nix/nix-2.35.2/manual/development/experimental-features.html#xp-feature-ca-derivations
+[dynamic derivations]: https://releases.nixos.org/nix/nix-2.35.2/manual/development/experimental-features.html#xp-feature-dynamic-derivations
+[content-address]: https://releases.nixos.org/nix/nix-2.35.2/manual/store/store-object/content-address.html
+[dyn-drv]: https://releases.nixos.org/nix/nix-2.35.2/manual/store/derivation/index.html#dynamic
+[Store chapter]: https://releases.nixos.org/nix/nix-2.35.2/manual/store/index.html
+[build-trace]: https://releases.nixos.org/nix/nix-2.35.2/manual/store/build-trace.html
 [#11928]: https://github.com/NixOS/nix/issues/11928
 [PR #13768]: https://github.com/NixOS/nix/pull/13768
 [Varlink]: https://varlink.org/
 [laut]: https://github.com/mschwaig/laut
 [reproducibility.nixos.social]: https://reproducibility.nixos.social/
 [closure-integrity]: https://github.com/obsidiansystems/nix/tree/closure-integrity
+[resolution]: https://releases.nixos.org/nix/nix-2.35.2/manual/store/resolution.html
+[self-references]: https://releases.nixos.org/nix/nix-2.35.2/manual/store/store-object/content-address.html#self-references
+[ca-outputs]: https://releases.nixos.org/nix/nix-2.35.2/manual/store/derivation/outputs/content-address.html
+[fixed]: https://releases.nixos.org/nix/nix-2.35.2/manual/store/derivation/outputs/content-address.html#fixed
+[floating]: https://releases.nixos.org/nix/nix-2.35.2/manual/store/derivation/outputs/content-address.html#floating
+[structured attrs]: https://releases.nixos.org/nix/nix-2.35.2/manual/store/derivation/index.html#structured-attrs
+[derivation-json]: https://releases.nixos.org/nix/nix-2.35.2/manual/protocols/json/derivation/index.html
+[build-trace-entry-json]: https://releases.nixos.org/nix/nix-2.35.2/manual/protocols/json/build-trace-entry.html
+[`nix derivation add`]: https://releases.nixos.org/nix/nix-2.35.2/manual/command-ref/new-cli/nix3-derivation-add.html
+[`nix store build-trace`]: https://releases.nixos.org/nix/nix-2.35.2/manual/command-ref/new-cli/nix3-store-build-trace.html
+[`nix store build-trace delete`]: https://nix.dev/manual/nix/development/command-ref/new-cli/nix3-store-build-trace-delete.html
+[building-traditional]: https://releases.nixos.org/nix/nix-2.35.2/manual/store/building.html#traditional-post-build-processing
+[building-ipc]: https://nix.dev/manual/nix/development/store/building.html#concurrent-processing-via-ipc
+[`nix store submit-output`]: https://nix.dev/manual/nix/development/command-ref/new-cli/nix3-store-submit-output.html
 [Build Systems à la Carte]: https://dl.acm.org/doi/10.1145/3236774
-[ATerm]: https://releases.nixos.org/nix/nix-2.33.0/manual/protocols/derivation-aterm.html
+[ATerm]: https://releases.nixos.org/nix/nix-2.35.2/manual/protocols/derivation-aterm.html
