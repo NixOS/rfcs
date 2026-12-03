@@ -8,18 +8,26 @@ shepherd-leader: (name to be appointed by RFC steering committee)
 related-issues: https://github.com/NixOS/nixpkgs/pull/482538 https://github.com/NixOS/nixpkgs-vet/pull/206
 ---
 
+<!-- markdownlint-disable first-line-h1-->
+<!-- markdownlint-disable single-h1-->
+<!-- markdownlint-disable no-duplicate-heading-->
+<!-- markdownlint-disable no-inline-html-->
+<!-- markdownlint-disable link-image-reference-definitions -->
+<!-- markdownlint-disable line-length-->
+
 The key words "MUST", "MUST NOT", "REQUIRED", "SHALL", "SHALL
-NOT", "SHOULD", "SHOULD NOT", "RECOMMENDED",  "MAY", and
+NOT", "SHOULD", "SHOULD NOT", "RECOMMENDED", "MAY", and
 "OPTIONAL" in this document are to be interpreted as described in
 [RFC 2119](https://www.rfc-editor.org/info/rfc2119/).
 
 # Summary
+
 [summary]: #summary
 
 See [detailed design](#detailed-design) for details.
 
 Top level package sets (e.g.`fishPlugins`, `python3Packages`)
-get a new place in nixpkgs with a `by-name` directory, 
+get a new place in nixpkgs with a `by-name` directory,
 their own `aliases` file and several other requirements.
 
 Moved packages sets will have a common interface
@@ -29,6 +37,7 @@ as well as eventually get `nixpkgs-merge-bot` merging.
 Also see Proof-Of-Concept implementation in [nixpkgs/pull/482538](https://github.com/NixOS/nixpkgs/pull/482538).
 
 # Motivation
+
 [motivation]: #motivation
 
 - get rid of the package categories as directories (decided in RFC 140 and 146)
@@ -40,6 +49,7 @@ Also see Proof-Of-Concept implementation in [nixpkgs/pull/482538](https://github
 - unify the interface for package sets
 
 # Detailed design
+
 [design]: #detailed-design
 
 ## What are package sets currently?
@@ -47,14 +57,16 @@ Also see Proof-Of-Concept implementation in [nixpkgs/pull/482538](https://github
 Attribute sets of packages, functions and other package sets.
 
 Package sets are often largely auto generated:
+
 - `emacsPackages` from ELPA, MELPA, NONGNU, ...
 - `haskellPackages` from hackage
 - `rPackages` from CRAN (Comprehensive R Archive Network)
 - ...
 
 Package sets often depend on the version of a base program, such as an interpreter or compiler:
+
 - `{python3*,jupyter,...,mypy*}.pkgs` depends on python interpreter, which can be different versions
-   and or implementations of python
+  and or implementations of python
 - `haskell.packages.ghc*` depends on the version of the haskell compiler
 - `emacs*.pkgs` depends on the emacs version
 - `{sbcl*,clisp,ccl,...}.pkgs` depends on the version/implementation of common lisp
@@ -62,6 +74,7 @@ Package sets often depend on the version of a base program, such as an interpret
 - ...
 
 Package sets are sometimes nested:
+
 - `emacsPackages.{melpa,elpa,nongnu}{,Devel}Packages`
 - `ocamlPackages.janeStreet`
 - `vscode-extensions.*` but that's a whole another mess
@@ -71,6 +84,7 @@ Package sets are sometimes nested:
 ## Which packages sets does this RFC handle?
 
 This RFC only handles package sets that are top-level attribute sets. This means:
+
 - `ocaml-ng.*` will have to move to the top-level
 - `vscode-extensions` will be flattened
 - ...
@@ -86,14 +100,14 @@ This intentionally does not comply with the package naming conventions
 because package sets are not packages.
 
 Top level package sets _MUST_ contain packages (derivations)
-and _MAY_ contain anything 
+and _MAY_ contain anything
 like functions, booleans, strings or even other small package sets.\
 All non-packages _SHOULD_ be related to the package set.
-
 
 ### directory structure `pkgs/sets`
 
 Top level package sets _SHOULD_ be moved to a new directory `pkgs/sets`. For example:
+
 - `pkgs/sets/fishPlugins`
 - `pkgs/sets/haskellPackages`
 - `pkgs/sets/python3Packages`
@@ -121,7 +135,7 @@ have a marker file (e.g. a `README.md`) preventing the removal of the directory.
 <details>
 <summary>e.g.</summary>
 
-```
+```tree
 pkgs/sets/fishPlugins/by-name
 ├── as
 │   ├── async-prompt
@@ -178,6 +192,7 @@ in
 
 Package sets in `pkgs/sets` _MUST_ have a file `pkgs/sets/<setname>/manual-packages.nix`
 that is an overlay containing derivations outside the `by-name` structure.
+
 - generated package sets can put their stuff there
 - the migration of (large) package sets can initially
   keep the `by-name` structure empty and only fill it gradually,
@@ -425,14 +440,17 @@ lib.pipe (x: { inherit foo; }) [
 
 Package sets _MAY_ define a top-level function
 wrapping the `packageset.nix` e.g.
+
 ```nix
 {
   pythonPackagesFor = callPackage ../sets/pythonPackages/packageset.nix {};
 }
 ```
+
 this function is useful for creating different versions of the package set.
 
 Versioned package sets _MAY_ be in `passthru` of the package that they depend on e.g.
+
 ```nix
 {
   lib,
@@ -450,7 +468,7 @@ stdenv.mkDerivation (finalAttrs: {
 
 ### The full directory layout could look like
 
-```
+```tree
 pkgs
 ├── sets
 │   ├── fishPlugins
@@ -498,6 +516,7 @@ pkgs
 ```
 
 # Examples and Interactions
+
 [examples-and-interactions]: #examples-and-interactions
 
 ## Adding a package to a package set
@@ -523,9 +542,9 @@ pkgs
 2. make sure all required files and folders exist and are in the right format
 3. sort aliases, functions and derivations into their respective files
 4. if the package is versioned
-  - make sure the `packageset.nix` exists and includes all the required files
-  - move the attribute definitons into `pkgs/top-level/package-sets.nix`
-  - move aliases into `aliases.nix`
+   - make sure the `packageset.nix` exists and includes all the required files
+   - move the attribute definitons into `pkgs/top-level/package-sets.nix`
+   - move aliases into `aliases.nix`
 5. configure nixpkgs-vet to pick up the new package set (TODO: maybe this is automatic)
 6. (optional) move packages to the `by-name` structure where possible
 
@@ -541,11 +560,13 @@ pkgs
   its ecosystem maintainers.
 
 # Drawbacks
+
 [drawbacks]: #drawbacks
 
 - only allows top level package sets to benefit from `by-name` benefits
 
 # Alternatives
+
 [alternatives]: #alternatives
 
 <details>
@@ -555,7 +576,7 @@ pkgs
 
 </summary>
 
-outdated Proof-Of-Concept implementation in https://github.com/NixOS/nixpkgs/pull/483432
+outdated Proof-Of-Concept implementation in [nixpkgs/pull/483432](https://github.com/NixOS/nixpkgs/pull/483432)
 
 ### Detailed design
 
@@ -565,7 +586,7 @@ outdated Proof-Of-Concept implementation in https://github.com/NixOS/nixpkgs/pul
   such as using a `.packageset` file (example: `by-name/fi/fishPlugins/.packageset`).
   If not the `package.nix` must exist and is called as a package.
 
-```
+```tree
 pkgs
 └── by-name
     ├── 0_
@@ -597,7 +618,7 @@ pkgs
 
 - `lixPackages` (behind all `lib*` packages) will not be accessible through GitHubs UI
 - having package sets in `pkgs/by-name` may not fit the spirit of RFC 140
-- *your drawback here*
+- _your drawback here_
 
 </details>
 
@@ -608,7 +629,7 @@ pkgs
 
 </summary>
 
-Proof-Of-Concept implementation in https://github.com/NixOS/nixpkgs/pull/483128
+Proof-Of-Concept implementation in [nixpkgs/pull/483128](https://github.com/NixOS/nixpkgs/pull/483128)
 
 ### Detailed design
 
@@ -617,7 +638,7 @@ Proof-Of-Concept implementation in https://github.com/NixOS/nixpkgs/pull/483128
 - The `top-level/by-name-overlay.nix` will call all folders in a `<shard>` that contain a dot as a
   package set.
 
-```
+```tree
 pkgs
 └── by-name
     ├── 0_
@@ -667,20 +688,23 @@ pkgs
 </details>
 
 # Prior art
+
 [prior-art]: #prior-art
 
-- `by-name` stucture for `python3Packages` https://github.com/NixOS/nixpkgs/pull/449896 https://github.com/NixOS/nixpkgs-vet/pull/180
-- https://github.com/NixOS/nixpkgs/issues/482537
-- https://github.com/NixOS/nixpkgs/issues/432625
-- `tclPackages` has their own `by-name` structure https://github.com/NixOS/nixpkgs/pull/344716
-- attempt to move `nushellPlugins` to `by-name` https://github.com/NixOS/nixpkgs/pull/482961
+- `by-name` stucture for `python3Packages` [nixpkgs/pull/449896](https://github.com/NixOS/nixpkgs/pull/449896) [nixpkgs-vet/pull/180](https://github.com/NixOS/nixpkgs-vet/pull/180)
+- [nixpkgs/issues/482537](https://github.com/NixOS/nixpkgs/issues/482537)
+- [nixpkgs/issues/432625](https://github.com/NixOS/nixpkgs/issues/432625)
+- `tclPackages` has their own `by-name` structure [nixpkgs/pull/344716](https://github.com/NixOS/nixpkgs/pull/344716)
+- attempt to move `nushellPlugins` to `by-name` [nixpkgs/pull/482961](https://github.com/NixOS/nixpkgs/pull/482961)
 
 # Unresolved questions
+
 [unresolved]: #unresolved-questions
 
-- *your question here*
+- _your question here_
 
 # Future work
+
 [future]: #future-work
 
 - Handle nested package sets:
