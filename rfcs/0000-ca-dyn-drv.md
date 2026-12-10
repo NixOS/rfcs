@@ -5,7 +5,9 @@ author: John Ericson (@Ericson2314)
 co-authors: (find a buddy later to help out with the RFC)
 shepherd-team: (names, to be nominated and accepted by RFC steering committee)
 shepherd-leader: (name to be appointed by RFC steering committee)
-related-issues: https://github.com/NixOS/nix/issues?q=milestone%3A%22ca-derivations%20stabilisation%22%20state%3Aopen
+related-issues:
+  - "[ca-derivations stabilisation milestone](https://github.com/NixOS/nix/milestone/35)"
+  - "[dynamic-derivations stabilisation milestone](https://github.com/NixOS/nix/milestone/39)"
 ---
 
 # Summary
