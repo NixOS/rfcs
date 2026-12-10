@@ -25,7 +25,7 @@ And because "implementing builds" can be broken down into implementing networkin
 This only heightens the cross-cutting nature of these interfaces, and the need to get them right.
 
 Because of this, it is useful to get together a few interested parties to decide on what the future should look like.
-These features give a chance to rethink the core interfaces of the "store layer" of Nix (What do derivations look like? What does the binary cache look like?) in a way that will shape the ecosystem for years to come.
+These features give a chance to rethink the core interfaces of the "store layer" of Nix (What do [derivations][store-derivation] look like? What does the [binary cache] look like?) in a way that will shape the ecosystem for years to come.
 
 At the same time though, we don't want the perfect to be the enemy of the good.
 We need to "ship" functionality to get familiarity with it, so that our final decisions can be informed by experience and not just theory alone.
@@ -40,6 +40,8 @@ What we need instead is a *living* document that will authoritatively standardiz
 An official, implementation-agnostic standard would indeed be best.
 In the absence of that, we have the Nix reference manual, especially the relatively new [Store chapter], in which I have strived to describe just interface concepts, and not inconsequential implementation details that another Nix implementation may well choose to do differently.
 In particular, the Store chapter has been greatly expanded with details about how content addressing works.
+The manual also documents the [binary cache format][binary cache], including how build traces are uploaded, and the [environment of the builder process][builder-env], i.e. how derivations are built.
+This means other implementations know what to upload, and what builders can expect.
 
 The goal of this RFC's roadmap is to lay out what we should do next in order to answer the remaining questions, ship working implementations, and, eventually, agree on a final specification for stabilization.
 With an agreed-upon process, we should be able to do all of the above successfully, and fairly quickly.
@@ -72,7 +74,7 @@ If we want, we can return to standardizing [derived build trace] across implemen
 
 For most of CA derivations' history, the build trace used derivation hashes and not regular store paths for referring to derivations in its keys.
 The switch back to regular derivation paths has also been implemented as of Nix 2.35.
-See the [build trace entry JSON format][build-trace-entry-json], and the [`nix store build-trace`] commands.
+See the [build trace entry JSON format][build-trace-entry-json], how build traces are laid out in the [binary cache], and the [`nix store build-trace`] commands.
 
 It is very unwieldy to introduce a second way of addressing derivations not used by the rest of Nix, and, as it turns out, it is also wholly unnecessary.
 They perpetuated the use of the "hash modulo" algorithm (now called [derivation masking] in the manual) that was always overcomplicated and due for replacement.
@@ -133,7 +135,7 @@ Decisions we might consider:
 
 - **Derivation options should be represented explicitly**
 
-  The current pattern of "stealing environment variables" (or structured attrs) is hard to use, and bad for compatibility forwards and backwards.
+  The current pattern of [options][derivation-options] "stealing" [environment variables][derivation-env] (or [structured attrs]) is hard to use, and bad for compatibility forwards and backwards.
   If options are separated from the environment variables, then we can safely add new options without changing the meaning of existing derivations.
 
 - **Separation of concerns**
@@ -378,6 +380,11 @@ Since there is a wide policy space, and since this would effectively depend on (
 [build-trace-entry-json]: https://releases.nixos.org/nix/nix-2.36.0/manual/protocols/json/build-trace-entry.html
 [`nix store build-trace`]: https://releases.nixos.org/nix/nix-2.36.0/manual/command-ref/new-cli/nix3-store-build-trace.html
 [`nix store build-trace delete`]: https://releases.nixos.org/nix/nix-2.36.0/manual/command-ref/new-cli/nix3-store-build-trace-delete.html
+[store-derivation]: https://releases.nixos.org/nix/nix-2.36.0/manual/store/derivation/index.html#store-derivation
+[binary cache]: https://releases.nixos.org/nix/nix-2.36.0/manual/protocols/binary-cache/index.html
+[builder-env]: https://releases.nixos.org/nix/nix-2.36.0/manual/store/building.html#environment-of-the-builder-process
+[derivation-options]: https://releases.nixos.org/nix/nix-2.36.0/manual/store/derivation/index.html#options
+[derivation-env]: https://releases.nixos.org/nix/nix-2.36.0/manual/store/derivation/index.html#env
 [building-traditional]: https://releases.nixos.org/nix/nix-2.36.0/manual/store/building.html#traditional-post-build-processing
 [building-ipc]: https://releases.nixos.org/nix/nix-2.36.0/manual/store/building.html#concurrent-processing-via-ipc
 [`nix store submit-output`]: https://releases.nixos.org/nix/nix-2.36.0/manual/command-ref/new-cli/nix3-store-submit-output.html
