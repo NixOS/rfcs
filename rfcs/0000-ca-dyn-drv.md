@@ -1,7 +1,7 @@
 ---
 feature: (fill me in with a unique ident, my_awesome_feature)
 start-date: (fill me in with today's date, YYYY-MM-DD)
-author: John Ericson
+author: John Ericson (@Ericson2314)
 co-authors: (find a buddy later to help out with the RFC)
 shepherd-team: (names, to be nominated and accepted by RFC steering committee)
 shepherd-leader: (name to be appointed by RFC steering committee)
