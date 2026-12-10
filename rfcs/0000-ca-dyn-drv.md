@@ -142,6 +142,13 @@ As such, switching to content-addressing derivations is the perfect time to reth
 
 Decisions we might consider:
 
+- **Get rid of placeholders**
+
+  Currently, Nix assigns certain strings like `/1inv3d176afb59ca0vj3znjjhzmkswgxrkmc27vic06g1b2c8k1a` (the placeholder for an output named `bad`) special meaning: they are [placeholders] for inputs' store paths, or the derivation's own outputs' store paths, and are substituted once those store paths are known.
+  The problem is that since these are regular strings in the derivation, they can be surreptitiously created, e.g. by expressions like `"/1inv3d176afb59ca0vj3" + "znjjhzmkswgxrkmc27vic06g1b2c8k1a"` in the Nix language.
+  (They are also hard for humans and other tools to recognize; see [#12361].)
+  The derivation format (and internal data structures) should instead be explicit about placeholders vs. uninterpreted strings, so this sort of "injection" isn't possible.
+
 - **Get rid of [ATerm]**
 
   Eelco Visser had nice ambitions for ATerm to become a widely-used serialization format, but JSON has largely won the niche it was aiming for.
@@ -375,6 +382,8 @@ Since there is a wide policy space, and since this would effectively depend on (
 [PR #16285]: https://github.com/NixOS/nix/pull/16285
 [#10780]: https://github.com/NixOS/nix/issues/10780
 [#9259]: https://github.com/NixOS/nix/issues/9259
+[#12361]: https://github.com/NixOS/nix/issues/12361
+[placeholders]: https://releases.nixos.org/nix/nix-2.36.0/manual/store/derivation/index.html#placeholders
 [store-path-security]: #security-of-store-paths-to-refer-to-derivations
 [whither-self-references]: #whither-self-references
 [exact-rpc-format]: #exact-rpc-format
