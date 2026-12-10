@@ -6,34 +6,45 @@ co-authors: (find a buddy later to help out with the RFC)
 shepherd-team: (names, to be nominated and accepted by RFC steering committee)
 shepherd-leader: (name to be appointed by RFC steering committee)
 related-issues:
-  - "[ca-derivations stabilisation milestone](https://github.com/NixOS/nix/milestone/35)"
-  - "[dynamic-derivations stabilisation milestone](https://github.com/NixOS/nix/milestone/39)"
+  - "[`ca-derivations` stabilisation milestone](https://github.com/NixOS/nix/milestone/35)"
+  - "[`dynamic-derivations` stabilisation milestone](https://github.com/NixOS/nix/milestone/39)"
 ---
 
 # Summary
 [summary]: #summary
 
-Finishing, and then stabilizing, [content-addressed derivations] and [dynamic derivations].
+Finishing, and then stabilizing and standardizing, [content-addressing][content-addressing derivations] and [dynamic][dynamic derivations] derivations.
 
 # Motivation
 [motivation]: #motivation
 
-[Content-addressing][content-address] and [dynamic derivations][dyn-drv] have both sat around in a partial state of completion in Nix for quite some time.
-Unlike other longstanding experimental features like Flakes, however, the store layer and thus these features are and will remain an important synchronization point for many implementations, on an ongoing basis.
-This is because we expect --- and want --- a flourishing of different approaches to implementing builds.
+[Content-addressing][content-address] and [dynamic derivations][dyn-drv] have the potential to revolutionize Nix like few other changes in Nix's history.
+The opportunities are especially noticeable when using Nix for software development.
+Full Nix builds become useful for a far larger portion of work, and the pain points of juggling dev shells and other build systems inside those are dispensed with entirely.
+Even on the distribution side (like Nixpkgs) where new versions are less frequent, longstanding problems like upgrading shared-object dependencies without rebuilding everything downstream or "cheating" the Nix sandboxing and caching model finally come within reach.
+
+That said, as long-time Nix community members know, these experimental features have both sat around in a partial state of completion in Nix for quite some time.
+For those following along more closely, the ecosystem around them has been making some solid strides, with new language-integration adaptations.
+But for those looking on more from afar, it can be unclear what the progress is, what is left, and, especially, when they will become stable.
+
+The short answer here is that I believe the *essence* of both features is now ready --- the concepts are sound, and Nix's implementation works broadly in the way I want it to.
+It's rather the polish that goes into a standard --- exact file formats, and protocols --- that remains.
+Similarly, there is a broad question about how much these features should be stabilized in isolation, versus how much they should be bundled with other modernizations affecting the same core interfaces.
+On one hand, there is avoiding churn in interfaces that have, until now, been quite stable.
+On the other hand, there is the dreaded [second-system effect](https://en.wikipedia.org/wiki/Second-system_effect).
+
+I am very deliberate with store layer stabilizations.
+The concepts that make up Nix's store layer are and will remain an important synchronization point for many implementations, on an ongoing basis.
+We expect --- and want --- a flourishing of different approaches to implementing builds.
 And because "implementing builds" can be broken down into implementing networking, scheduling, and storage, and the approach to each can be chosen somewhat independently, one ought to be able to mix and match approaches, yielding even more combinations.
-This only heightens the cross-cutting nature of these interfaces, and the need to get them right.
+With all these possible implementations in whole or part, I very strongly feel the need to get store-layer concepts right.[^flakes]
 
-Because of this, it is useful to get together a few interested parties to decide on what the future should look like.
-These features give a chance to rethink the core interfaces of the "store layer" of Nix (What do [derivations][store-derivation] look like? What does the [binary cache] look like?) in a way that will shape the ecosystem for years to come.
+[^flakes]: In contrast to the store layer functionality, I have trouble imagining an functionality like Flakes being implemented in multiple, vastly different ways.
 
-At the same time though, we don't want the perfect to be the enemy of the good.
-We need to "ship" functionality to get familiarity with it, so that our final decisions can be informed by experience and not just theory alone.
-Otherwise, work like this will just sit in limbo longer.
-
-As such, this RFC aims to propose a *roadmap* more than a final destination.
+Because of all this, it is useful to get interested parties together to decide on what the future should look like.
+At this point, this RFC aims to propose a *roadmap* more than a final destination.
 It aims to clearly lay out what already makes sense, and should be agreeable to all parties, versus what still lacks consensus, and should be the focus of further exploration.
-By framing the window of debate, the hope is that we will know which areas we need more practical experience with, focus on those areas, and quickly be able to approach a final design.
+By establishing an initial agenda, the hope is that we will know which areas we need more practical experience with, focus on those areas, and more quickly be able to approach a final design.
 
 Any highly technical one-off RFC is going to collect dust.
 What we need instead is a *living* document that will authoritatively standardize the interface for any implementation.
@@ -72,7 +83,7 @@ If we want, we can return to standardizing [derived build trace] across implemen
 
 ### Build trace uses regular derivation store paths
 
-For most of CA derivations' history, the build trace used derivation hashes and not regular store paths for referring to derivations in its keys.
+For most of content-addressing derivations' history, the build trace used derivation hashes and not regular store paths for referring to derivations in its keys.
 The switch back to regular derivation paths has also been implemented as of Nix 2.35.
 See the [build trace entry JSON format][build-trace-entry-json], how build traces are laid out in the [binary cache], and the [`nix store build-trace`] commands.
 
@@ -114,7 +125,7 @@ This will be discussed [below][exact-rpc-format].
 
 ## Not-yet-made decisions
 
-These decisions are still open, and need to be informed by remaining implementation work, practical experience, or the judgement of the RFC shepherds.
+These decisions are still open, and need to be informed by remaining implementation work, practical experience, or the judgment of the RFC shepherds.
 
 ### Canonical derivation format / addressing of derivations
 
@@ -192,7 +203,7 @@ We do not want signatures to be ambiguous as to the information they refer to.
 
 - Another more comprehensive solution is to try to stop using store paths completely for derivations.
   It is possible to do this while still using them for other store objects, since the `.drv` suffix (also statically computable for [deriving paths]) already distinguishes store paths that do and don't reference derivations.
-  This can be thought of as "defence in depth" against implementation bugs where the signatures were being improperly checked, or other cases of store paths alone being used to refer to derivations without pinning down which derivation is being referred to.
+  This can be thought of as "defense in depth" against implementation bugs where the signatures were being improperly checked, or other cases of store paths alone being used to refer to derivations without pinning down which derivation is being referred to.
 
   This is a larger change that is probably best to leave for a later round of stabilization/standardization.
 
@@ -324,6 +335,8 @@ Of course, if anything comes up during the RFC process we can fill this section 
 [unresolved]: #unresolved-questions
 
 The unresolved questions are explicitly part of the roadmap, since this proposal is about the process towards an only-partially-determined outcome.
+See [Not-yet-made decisions][not-yet-made-decisions].
+Any decision that the shepherd team wishes to punt on prior to stabilization can then be moved (or added, if it is new) to this section.
 
 # Future work
 [future]: #future-work
@@ -345,7 +358,7 @@ This, however, will require the implementation of a persistent [derived build tr
 Since there is a wide policy space, and since this would effectively depend on (customizable) versions of the caching logic above, this is also deferred for now.
 
 <!-- Link references -->
-[content-addressed derivations]: https://releases.nixos.org/nix/nix-2.36.0/manual/development/experimental-features.html#xp-feature-ca-derivations
+[content-addressing derivations]: https://releases.nixos.org/nix/nix-2.36.0/manual/development/experimental-features.html#xp-feature-ca-derivations
 [dynamic derivations]: https://releases.nixos.org/nix/nix-2.36.0/manual/development/experimental-features.html#xp-feature-dynamic-derivations
 [content-address]: https://releases.nixos.org/nix/nix-2.36.0/manual/store/store-object/content-address.html
 [dyn-drv]: https://releases.nixos.org/nix/nix-2.36.0/manual/store/derivation/index.html#dynamic
@@ -360,6 +373,7 @@ Since there is a wide policy space, and since this would effectively depend on (
 [store-path-security]: #security-of-store-paths-to-refer-to-derivations
 [whither-self-references]: #whither-self-references
 [exact-rpc-format]: #exact-rpc-format
+[not-yet-made-decisions]: #not-yet-made-decisions
 [derivation masking]: https://releases.nixos.org/nix/nix-2.36.0/manual/store/derivation/outputs/input-address.html#input-masked-drv
 [masking]: https://releases.nixos.org/nix/nix-2.36.0/manual/store/derivation/outputs/input-address.html#input-masked-drv
 [deferred]: https://releases.nixos.org/nix/nix-2.36.0/manual/store/derivation/outputs/input-address.html#deferred
