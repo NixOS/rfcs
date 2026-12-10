@@ -1,5 +1,5 @@
 ---
-feature: (fill me in with a unique ident, my_awesome_feature)
+feature: ca-dyn-drv
 start-date: (fill me in with today's date, YYYY-MM-DD)
 author: John Ericson (@Ericson2314)
 co-authors: (find a buddy later to help out with the RFC)
@@ -13,7 +13,9 @@ related-issues:
 # Summary
 [summary]: #summary
 
-Finishing, and then stabilizing and standardizing, [content-addressing][content-addressing derivations] and [dynamic][dynamic derivations] derivations.
+Finish, and then stabilize and standardize, [content-addressing][content-addressing derivations] and [dynamic][dynamic derivations] derivations.
+The core concepts of both are now sound; what remains is polishing exact formats and protocols, and deciding how much to bundle with other changes to the same interfaces.
+This RFC lays out a roadmap for doing so: which decisions I believe are settled, which are still open, and how we will gather the experience needed to make them.
 
 # Motivation
 [motivation]: #motivation
@@ -39,7 +41,7 @@ We expect --- and want --- a flourishing of different approaches to implementing
 And because "implementing builds" can be broken down into implementing networking, scheduling, and storage, and the approach to each can be chosen somewhat independently, one ought to be able to mix and match approaches, yielding even more combinations.
 With all these possible implementations in whole or part, I very strongly feel the need to get store-layer concepts right.[^flakes]
 
-[^flakes]: In contrast to the store layer functionality, I have trouble imagining an functionality like Flakes being implemented in multiple, vastly different ways.
+[^flakes]: In contrast to store layer features, I have trouble imagining higher-level features like Flakes being implemented in multiple, vastly different ways.
 
 Because of all this, it is useful to get interested parties together to decide on what the future should look like.
 At this point, this RFC aims to propose a *roadmap* more than a final destination.
@@ -54,7 +56,7 @@ In particular, the Store chapter has been greatly expanded with details about ho
 The manual also documents the [binary cache format][binary cache], including how build traces are uploaded, and the [environment of the builder process][builder-env], i.e. how derivations are built.
 This means other implementations know what to upload, and what builders can expect.
 
-The goal of this RFC's roadmap is to lay out what we should do next in order to answer the remaining questions, ship working implementations, and, eventually, agree on a final specification for stabilization.
+The roadmap lays out what we should do next in order to answer the remaining questions, ship working implementations, and, eventually, agree on a final specification for stabilization.
 With an agreed-upon process, we should be able to do all of the above successfully, and fairly quickly.
 
 # Detailed design and roadmap
@@ -63,7 +65,7 @@ With an agreed-upon process, we should be able to do all of the above successful
 ## Already-made design decisions
 
 These decisions are informed by the experience we've had in the past few years.
-Of course, the RFC process is a chance to revisit all decisions including these, but I expect these to be relatively uncontroversial.
+Of course, the RFC process is a chance to revisit all decisions including these, but I expect them to be relatively uncontroversial.
 
 ### Shallow traces only in the build trace
 
@@ -95,6 +97,7 @@ At that point, there is nothing to be gained by further masking.
 That said, note that it is possible that the hash truncation involved with store paths is foolhardy for security purposes.
 (E.g. it may be, now or someday, too easy to compute an alternative derivation which has the same derivation hash.)
 This will be discussed [below][store-path-security].
+Using regular derivation store paths is thus decided for now, but may be revisited in a later round of standardization.
 
 ### RPC to avoid hash rewriting
 
@@ -164,7 +167,6 @@ Decisions we might consider:
   At this point, the urgency of allowing today's legacy derivations to be downstream of floating content-addressing derivations is also lost, so we can simply require that only v2 input-addressing can be [deferred].
   We can also drop the `Deferred: ` `.narinfo` field and exclusively use the build trace for tracking input-addressed derivations too, which may be useful for more advanced security features than what today's `.narinfo` signatures provide.
 
-
 Since (as described above) it is much easier to migrate the build trace, we don't need to figure out all these things at once.
 We can instead see content-addressing as beginning a brief period of experimentation with the derivation format, rather than working really hard to fix everything with a single "v2" and delaying everything until then.
 [PR #16884] is a sketch of one possible such "version 2" approach, doing everything (except getting rid of [ATerm]) all in one big messy go.
@@ -216,7 +218,7 @@ There are a few ways this can play out:
 
 - We get rid of all self-references in Nixpkgs:
 
-  The new RPC format and content-addressing works for everything.
+  The new RPC mechanism and content-addressing work for everything.
 
   This would be fantastic, but it would involve significant effort on the part of Nixpkgs maintainers patching software.
   It is something that, at best, would happen slowly over a long period of time.
@@ -271,8 +273,8 @@ As today, Nix, when it ingests it, will compute the store path, and return that 
 For content-addressing derivations, the next main goal is to gather the evidence needed to decide on the best way forward for these questions.
 The self-references question above, and signature format questions, are especially relevant.
 
-But note also that the design uncertainty above *only* affects content-addressing *arbitrary* derivation outputs.
-Dynamic derivations do not suffer from these issues, even though they build on content-addressing:
+But note also that the self-references question *only* affects content-addressing *arbitrary* derivation outputs.
+Dynamic derivations do not suffer from this issue, even though they build on content-addressing:
 
 - derivations never have self-references (this has always been true), so the problem doesn't affect them
 
@@ -296,7 +298,7 @@ The new queue runner also supports dynamic derivations, though like content-addr
 
 ### Evaluate self-references situation
 
-Interested parties should support standing up Hydra builders (perhaps we can use the staging Hydra instance too) to try doing at-scale CA building of Nixpkgs.
+Interested parties should support standing up Hydra builders (perhaps we can use the staging Hydra instance too) to try doing at-scale content-addressing builds of Nixpkgs.
 This allows us to evaluate the self-references situation as described above to figure out which solution we should pursue.
 
 ### Evaluate dynamic derivations situation
@@ -310,13 +312,14 @@ At the same time, Nix itself should dogfood dynamic derivations (and Hydra) for 
 [examples-and-interactions]: #examples-and-interactions
 
 The interactions are numerous since so many tools implement or use the Nix store layer interfaces in whole or part.
-The roadmap tries to cover some of these tools and the work that needs to be done to bring up their support for the latest designs.
+The roadmap covers Hydra in detail.
+Other tools affected include alternative Nix implementations, binary cache servers, and remote builders, which would need to support the build trace (including in the [binary cache]), the builder RPC, and any new derivation format.
 
 # Drawbacks
 [drawbacks]: #drawbacks
 
-There isn't much of a disadvantage, other than that doing the work requires time and effort.
-The benefits of these architectural changes regarding security and incrementality are very strong.
+The main costs are the time and effort to do the work, and the churn for other implementations and tools in interfaces that have, until now, been quite stable.
+To reduce churn, it is tempting to bundle many other changes into the same stabilization, but that conversely risks getting nothing done at all.
 
 # Alternatives
 [alternatives]: #alternatives
@@ -327,9 +330,11 @@ Of course, if anything comes up during the RFC process we can fill this section 
 # Prior art
 [prior-art]: #prior-art
 
-* The prior art is our experience with the experiment so far.
+* Our experience with the experimental features so far.
 
-* [laut]
+* [laut], for signatures and attestation of builds.
+
+* [Build Systems à la Carte], for the terminology of shallow and deep traces.
 
 # Unresolved questions
 [unresolved]: #unresolved-questions
@@ -343,7 +348,7 @@ Any decision that the shepherd team wishes to punt on prior to stabilization can
 
 ## Build trace performance
 
-It is possible that for performance reasons we will need to add back in some deep build traces, but this should only be done as an optional caching layer (see [#11928]).
+As described [above][shallow-traces], deep build traces may be added back for performance reasons, but only as an optional caching layer derived from the shallow ones (see [#11928]).
 It is deferred for now.
 
 ## Garbage collection
@@ -374,6 +379,7 @@ Since there is a wide policy space, and since this would effectively depend on (
 [whither-self-references]: #whither-self-references
 [exact-rpc-format]: #exact-rpc-format
 [not-yet-made-decisions]: #not-yet-made-decisions
+[shallow-traces]: #shallow-traces-only-in-the-build-trace
 [derivation masking]: https://releases.nixos.org/nix/nix-2.36.0/manual/store/derivation/outputs/input-address.html#input-masked-drv
 [masking]: https://releases.nixos.org/nix/nix-2.36.0/manual/store/derivation/outputs/input-address.html#input-masked-drv
 [deferred]: https://releases.nixos.org/nix/nix-2.36.0/manual/store/derivation/outputs/input-address.html#deferred
@@ -394,7 +400,6 @@ Since there is a wide policy space, and since this would effectively depend on (
 [build-trace-entry-json]: https://releases.nixos.org/nix/nix-2.36.0/manual/protocols/json/build-trace-entry.html
 [`nix store build-trace`]: https://releases.nixos.org/nix/nix-2.36.0/manual/command-ref/new-cli/nix3-store-build-trace.html
 [`nix store build-trace delete`]: https://releases.nixos.org/nix/nix-2.36.0/manual/command-ref/new-cli/nix3-store-build-trace-delete.html
-[store-derivation]: https://releases.nixos.org/nix/nix-2.36.0/manual/store/derivation/index.html#store-derivation
 [binary cache]: https://releases.nixos.org/nix/nix-2.36.0/manual/protocols/binary-cache/index.html
 [builder-env]: https://releases.nixos.org/nix/nix-2.36.0/manual/store/building.html#environment-of-the-builder-process
 [derivation-options]: https://releases.nixos.org/nix/nix-2.36.0/manual/store/derivation/index.html#options
