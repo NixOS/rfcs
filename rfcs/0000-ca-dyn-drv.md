@@ -26,8 +26,8 @@ Because of this, it is useful to get together a few interested parties to decide
 These features give a chance to rethink the core interfaces of the "store layer" of Nix (What do derivations look like? What does the binary cache look like?) in a way that will shape the ecosystem for years to come.
 
 At the same time though, we don't want the perfect to be the enemy of the good.
-We need to "ship" things to get familiarity with them, so that our final decisions can be informed from experience and not just theory alone.
-Otherwise, this stuff will just sit in limbo longer.
+We need to "ship" functionality to get familiarity with it, so that our final decisions can be informed by experience and not just theory alone.
+Otherwise, work like this will just sit in limbo longer.
 
 As such, this RFC aims to propose a *roadmap* more than a final destination.
 It aims to clearly lay out what already makes sense, and should be agreeable to all parties, versus what still lacks consensus, and should be the focus of further exploration.
@@ -35,8 +35,9 @@ By framing the window of debate, the hope is that we will know which areas we ne
 
 Any highly technical one-off RFC is going to collect dust.
 What we need instead is a *living* document that will authoritatively standardize the interface for any implementation.
-An official, implementation-agnostic standard would indeed be best, but in the absence of that, we have the Nix reference manual.
-The [Store chapter] in particular has been greatly expanded with details about how content addressing works.
+An official, implementation-agnostic standard would indeed be best.
+In the absence of that, we have the Nix reference manual, especially the relatively new [Store chapter], in which I have strived to describe just interface concepts, and not inconsequential implementation details that another Nix implementation may well choose to do differently.
+In particular, the Store chapter has been greatly expanded with details about how content addressing works.
 
 The goal of this RFC's roadmap is to lay out what we should do next in order to answer the remaining questions, ship working implementations, and, eventually, agree on a final specification for stabilization.
 With an agreed-upon process, we should be able to do all of the above successfully, and fairly quickly.
@@ -47,6 +48,7 @@ With an agreed-upon process, we should be able to do all of the above successful
 ## Already-made design decisions
 
 These decisions are informed by the experience we've had in the past few years.
+Of course, the RFC process is a chance to revisit all decisions including these, but I expect these to be relatively uncontroversial.
 
 ### Shallow traces only in the build trace
 
@@ -57,13 +59,27 @@ Shallow traces have been implemented as of Nix 2.35.
 
 The use of shallow traces should better integrate with tools and projects like [reproducibility.nixos.social] where the aim is to track full bit-for-bit reproducibility.
 
-### Build trace uses derivation paths
+For reasons of efficiency, implementations may wish to experiment with a build trace containing "deep traces" (again per [Build Systems à la Carte]) derived from the shallow ones.
+The manual also mentions such a [derived build trace] as a *possible* implementation strategy, not to be precluded by the design.
+However, no implementation should have what we might call "underived" deep build traces that cannot be justified in terms of underlying shallow ones, because this undermines security and legibility --- a deep build trace is the result of multiple builds, and the validity of each of those underlying builds is fundamentally an independent fact that should be signed or otherwise vouched for independently.
+
+Because I am against "underived" deep build traces, it is my view that experiments with [derived build traces] should not block stabilization of shallow build traces.
+If we want, we can return to standardizing [derived build trace] across implementations in the future.
+
+### Build trace uses regular derivation store paths
 
 For most of CA derivations' history, the build trace used derivation hashes and not regular store paths for referring to derivations in its keys.
-It is very unwieldy to introduce a second way of addressing derivations not used by the rest of Nix, and, as it turns out, it is also wholly unnecessary.
-
 The switch back to regular derivation paths has also been implemented as of Nix 2.35.
 See the [build trace entry JSON format][build-trace-entry-json], and the [`nix store build-trace`] commands.
+
+It is very unwieldy to introduce a second way of addressing derivations not used by the rest of Nix, and, as it turns out, it is also wholly unnecessary.
+They perpetuated the use of the "hash modulo" algorithm (now called [derivation masking] in the manual) that was always overcomplicated and due for replacement.
+They are unnecessary because derivation [resolution], already in use for the shallow build trace as described above, normalizes derivations in a way such that masking-equivalent derivations are normalized to the *same* derivation.
+At that point, there is nothing to be gained by further masking.
+
+That said, note that it is possible that the hash truncation involved with store paths is foolhardy for security purposes.
+(E.g. it may be, now or someday, too easy to compute an alternative derivation which has the same derivation hash.)
+This will be discussed [below][store-path-security].
 
 ### RPC to avoid hash rewriting
 
@@ -78,30 +94,23 @@ The [manual][building-ipc] describes this concurrent processing via IPC, and the
 The current implementation exposes a limited form of the Nix daemon socket to the builder.
 Builders may speak the Nix daemon protocol themselves, or just use the `nix store add` and `nix store submit-output` commands.
 
-Ease of use is an important concern since arbitrary user-written derivations would be using this protocol.
-We also have a draft of a [Varlink]-based interface, an easy-to-use style of JSON RPC, in [PR #13768].
-
 Self-references, however, are not addressed with this approach.
 We can support them as an extension to the RPC protocol, but this would fundamentally work in the same way as before, with Nix rewriting self-references (though it would still not need to go back to rewriting output-to-output references).
-See below for more discussion.
+See [below][whither-self-references] for more discussion.
 
-### Same RPC for dynamic derivations
+### Same RPC mechanism for dynamic derivations too
 
 Dynamic derivations also need RPC for the builder to use.
 There is broad agreement that using the full daemon protocol is overkill and inconvenient.
 Since we need an RPC protocol for content-addressing derivations, per the above, it is a natural choice to also use the same one for this.
 Only one additional operation is needed, which is inserting a derivation.
 
-The old approach had the builder submit a store object serialization for the derivation.
-The new approach is for the user to just submit a derivation in [JSON format][derivation-json] (e.g. with [`nix derivation add`]).
-Firstly, this is easier.
-Secondly, this decouples the canonical serialization format of derivations from the RPC format.
-For example, the submitted JSON (like any RPC request) doesn't need to be in some exact normal form.
-Nix, when it ingests it, will compute the store path, and return that to the caller.
+The exact form this RPC protocol takes, however, is yet to be determined.
+This will be discussed [below][exact-rpc-format].
 
 ## Not-yet-made decisions
 
-These decisions still need to be informed by remaining implementation work.
+These decisions are still open, and need to be informed by remaining implementation work, practical experience, or the judgement of the RFC shepherds.
 
 ### Canonical derivation format / addressing of derivations
 
@@ -115,50 +124,90 @@ As such, switching to content-addressing derivations is the perfect time to reth
 
 Decisions we might consider:
 
-- Get rid of [ATerm]
+- **Get rid of [ATerm]**
 
   Eelco Visser had nice ambitions for ATerm to become a widely-used serialization format, but JSON has largely won the niche it was aiming for.
   A new derivation format should use something widely used, even if JSON is not appropriate for various reasons.
 
-- Derivation options should be represented explicitly
+- **Derivation options should be represented explicitly**
 
   The current pattern of "stealing environment variables" (or structured attrs) is hard to use, and bad for compatibility forwards and backwards.
+  If options are separated from the environment variables, then we can safely add new options without changing the meaning of existing derivations.
 
-- Separation of concerns
+- **Separation of concerns**
 
   It would be nice to move some of the complexity out of the derivation format altogether.
   For example, perhaps [structured attrs] could be "desugared" away, so we are back to just caring about arbitrary files and environment variables.
   Or it would be nice for [fixed-output derivations][fixed] to just be [floating content-addressing derivations][floating] with a separate assertion step.
 
+- **Next-generation input-addressing**
+
+  If we decide (as posed [below][whither-self-references]) that we need to continue to support input-addressing for the sake of self-references, it will also be good to make the above improvements for input-addressed derivations too.
+  In addition, per [#9259], it would be good to drop derivation [masking], and instead reuse content-addressing's own derivation [resolution], for a simpler (easier verification, safe remote building without sending entire build closures) and better (more cache hits) version of input-addressing.
+  Per [#10780] (draft implementation in [PR #16285]), there is other metadata that we might wish to put with a derivation that we wouldn't want to affect input addresses, either.
+
+  At this point, the urgency of allowing today's legacy derivations to be downstream of floating content-addressing derivations is also lost, so we can simply require that only v2 input-addressing can be [deferred].
+  We can also drop the `Deferred: ` `.narinfo` field and exclusively use the build trace for tracking input-addressed derivations too, which may be useful for more advanced security features than what today's `.narinfo` signatures provide.
+
+
 Since (as described above) it is much easier to migrate the build trace, we don't need to figure out all these things at once.
 We can instead see content-addressing as beginning a brief period of experimentation with the derivation format, rather than working really hard to fix everything with a single "v2" and delaying everything until then.
+[PR #16884] is a sketch of one possible such "version 2" approach, doing everything (except getting rid of [ATerm]) all in one big messy go.
+On the other hand, the RFC shepherds may in fact decide that any change at all is disruptive enough that everything should, in fact, be considered together.
+This RFC is open to both approaches.
 
-### Build trace signature format
+### Build trace and signature format
 
 Even with the switch to shallow traces and derivation path keys implemented, the existing build trace format still has some other questionable decisions.
-For example, separate outputs are still signed separately, even though they are all built together.
-Also the signature schema is rudimentary, and not yet compatible with requirements around attribution, reproducibility-verification and remote attestation.
+Here are some example problems:
+
+- Today, separate outputs are still signed separately, even though they are all built together.
+
+- The signature schema is rudimentary, and not yet compatible with requirements around attribution, reproducibility-verification and remote attestation.
+
+- Build trace entries point to store objects by mere store path.
+  But mere store paths allow referring to non-content-addressed objects, which is bogus.
+  Store paths should not be considered secure in general because their digest part is truncated from the original hashes.
+
+- While it is a property of Nix that store paths of different "vintages" (builds, substituters) can be mixed, for securing builds we should want to know the exact *closures* that were used to perform a build, not just, shallowly, the derivation and root store objects of each output.
+  We will probably want to checksum entire closures, of the (resolved) derivation and each output, in order to fix this information.
+  See [closure-integrity] for further details.
 
 We should incorporate the lessons of [laut] in making a much more robust signature scheme.
 A flexible signature scheme will allow us to evolve critical parts of the ecosystem over time, while hinging trust exclusively on the content-address based identity of build inputs will allow for evolution and diversification in which parties and attestation mechanisms users consider trusted.
 
-Note: This will probably result in Nix's "build result" data structure starting to look more like the build trace, and vice-versa.
+Note: This will probably result in Nix's `BuildResult` and `Realisation` (old name for build trace entry) data structures converging.
+
+#### Security of store paths to refer to derivations
+
+As discussed above, store paths may not securely refer to a specific derivation.
+We do not want signatures to be ambiguous as to the information they refer to.
+
+- One simple solution is to keep using derivations' store paths in the build trace's keys, for convenience, but make sure we also include the raw (resolved) derivation itself along with those store paths, and make sure that the signature also includes the raw derivation in full.
+  This ensures that two different derivations that (regrettably) share a store path will (thankfully) still not both validate the same signature.
+
+- Another more comprehensive solution is to try to stop using store paths completely for derivations.
+  It is possible to do this while still using them for other store objects, since the `.drv` suffix (also statically computable for [deriving paths]) already distinguishes store paths that do and don't reference derivations.
+  This can be thought of as "defence in depth" against implementation bugs where the signatures were being improperly checked, or other cases of store paths alone being used to refer to derivations without pinning down which derivation is being referred to.
+
+  This is a larger change that is probably best to leave for a later round of stabilization/standardization.
 
 ### Whither self-references
 
-This is the biggest uncertain question, in my mind.
 As discussed above, there is no way to support [self-references] for content-addressed derivation outputs without some sort of Nix-side rewriting.
 And currently, Nixpkgs is full of self-references.
 
 There are a few ways this can play out:
 
-- We get rid of all self-references in Nixpkgs.
+- We get rid of all self-references in Nixpkgs:
+
   The new RPC format and content-addressing works for everything.
 
   This would be fantastic, but it would involve significant effort on the part of Nixpkgs maintainers patching software.
   It is something that, at best, would happen slowly over a long period of time.
 
-- We get rid of all problematic self-references in Nixpkgs.
+- We get rid of all problematic self-references in Nixpkgs:
+
   Content addressing is used everywhere.
   Self-reference support via rewriting is used where possible (most cases).
   In the remaining cases where it doesn't work, software is patched to not require self-references instead.
@@ -181,9 +230,31 @@ It is not necessarily hard to implement, but it will conceptually burden many to
 
 It would be nice to avoid this outcome, but to actually do so, we will need more hard evidence about the prevalence of rewriting-defeating self-references in Nixpkgs.
 
+### Exact RPC format
+
+Ease of use is an important concern since arbitrary user-written derivations would be using this protocol.
+The current, experimental RPC protocol, [`builder-rpc-v0`][building-ipc], is actually just a variation of the daemon protocol, disallowing most operations.
+(This was decided during code review in order to consider the core concepts without surface-level changes, first.)
+Many parties, however, have expressed an opinion that the full daemon protocol is cumbersome and hard to evolve.
+The question is whether `builder-rpc-v0` is sufficiently different and constrained to avoid those problems.
+
+We could convert it instead to another format, for example.
+One option is Varlink, an easy-to-use style of JSON RPC commonly used by systemd and also [proposed for Nixpkgs's own `switch to configuration-ng`](https://discourse.nixos.org/t/rfc-varlink-api-for-switch-to-configuration-ng/79792).
+We have encountered an issue where derivations support bytestrings that are invalid as Unicode, but JSON does not.
+Using Varlink would either mean not supporting creating those derivations dynamically, or extending JSON with non-standard `\x...` escape sequences.
+We had an earlier draft of a [Varlink]-based format in [PR #13768].
+(The aforementioned Unicode issue led the Nix team to pause work on Varlink.)
+We could revive that on top of the current extant information, if the RFC shepherds indicated this was the preferred direction after all.
+
+Currently, with both the daemon protocol and `builder-rpc-v0`, a derivation is submitted via its store object serialization for the derivation.
+We probably instead want to decouple the canonical serialization format of derivations from the RPC format to give more migration flexibility.
+For example, in the case of a Varlink RPC protocol, the submitted [JSON for a derivation][derivation-json] (like any Varlink RPC request) doesn't need to be in some exact normal form.
+As today, Nix, when it ingests it, will compute the store path, and return that to the caller.
+
 ## Next steps
 
-For content-addressing derivations, the next main goal is to gather the evidence needed to decide on the best way forward for the self-references question above.
+For content-addressing derivations, the next main goal is to gather the evidence needed to decide on the best way forward for these questions.
+The self-references question above, and signature format questions, are especially relevant.
 
 But note also that the design uncertainty above *only* affects content-addressing *arbitrary* derivation outputs.
 Dynamic derivations do not suffer from these issues, even though they build on content-addressing:
@@ -260,9 +331,14 @@ It is deferred for now.
 
 ## Garbage collection
 
-Very similarly, there are many possible policies one might wish to have to clean up a shallow build trace.
-Many of these benefit from things like a deep build trace caching layer, to figure out which small steps are relevant to the big steps one conceptually has as GC roots.
-Since there is a wide policy space --- actually it is sound to delete any individual shallow build trace entry at any time (e.g. with [`nix store build-trace delete`]) --- and since this would effectively depend on (customizable) versions of the caching logic above, this is also deferred for now.
+Currently there is no garbage collection for build trace entries.
+This is because the "shallow" build trace design means that it is safe to delete or not delete any build trace entry (e.g. with [`nix store build-trace delete`]).
+There are no hard references between entries, or between store objects and build trace entries, and the trustworthiness and relevance of any entry can be decided completely independently from that of any other entry.
+
+The interaction between entries is instead in terms of what deep entries are *derivable*.
+A practical version of GC --- again not for correctness, but for convenience --- will want to garbage collect entries based on something like whether any of the possible-to-derive or previously-derived deep build trace entries (currently an ephemeral memoization) would be lost.
+This, however, will require the implementation of a persistent [derived build trace], which as described earlier is something that should not block stabilization.
+Since there is a wide policy space, and since this would effectively depend on (customizable) versions of the caching logic above, this is also deferred for now.
 
 <!-- Link references -->
 [content-addressed derivations]: https://releases.nixos.org/nix/nix-2.36.0/manual/development/experimental-features.html#xp-feature-ca-derivations
@@ -273,6 +349,19 @@ Since there is a wide policy space --- actually it is sound to delete any indivi
 [build-trace]: https://releases.nixos.org/nix/nix-2.36.0/manual/store/build-trace.html
 [#11928]: https://github.com/NixOS/nix/issues/11928
 [PR #13768]: https://github.com/NixOS/nix/pull/13768
+[PR #16884]: https://github.com/NixOS/nix/pull/16884
+[PR #16285]: https://github.com/NixOS/nix/pull/16285
+[#10780]: https://github.com/NixOS/nix/issues/10780
+[#9259]: https://github.com/NixOS/nix/issues/9259
+[store-path-security]: #security-of-store-paths-to-refer-to-derivations
+[whither-self-references]: #whither-self-references
+[exact-rpc-format]: #exact-rpc-format
+[derivation masking]: https://releases.nixos.org/nix/nix-2.36.0/manual/store/derivation/outputs/input-address.html#input-masked-drv
+[masking]: https://releases.nixos.org/nix/nix-2.36.0/manual/store/derivation/outputs/input-address.html#input-masked-drv
+[deferred]: https://releases.nixos.org/nix/nix-2.36.0/manual/store/derivation/outputs/input-address.html#deferred
+[derived build trace]: https://releases.nixos.org/nix/nix-2.36.0/manual/store/build-trace.html#derived
+[derived build traces]: https://releases.nixos.org/nix/nix-2.36.0/manual/store/build-trace.html#derived
+[deriving paths]: https://releases.nixos.org/nix/nix-2.36.0/manual/store/derivation/index.html#deriving-path
 [Varlink]: https://varlink.org/
 [laut]: https://github.com/mschwaig/laut
 [reproducibility.nixos.social]: https://reproducibility.nixos.social/
@@ -285,7 +374,6 @@ Since there is a wide policy space --- actually it is sound to delete any indivi
 [structured attrs]: https://releases.nixos.org/nix/nix-2.36.0/manual/store/derivation/index.html#structured-attrs
 [derivation-json]: https://releases.nixos.org/nix/nix-2.36.0/manual/protocols/json/derivation/index.html
 [build-trace-entry-json]: https://releases.nixos.org/nix/nix-2.36.0/manual/protocols/json/build-trace-entry.html
-[`nix derivation add`]: https://releases.nixos.org/nix/nix-2.36.0/manual/command-ref/new-cli/nix3-derivation-add.html
 [`nix store build-trace`]: https://releases.nixos.org/nix/nix-2.36.0/manual/command-ref/new-cli/nix3-store-build-trace.html
 [`nix store build-trace delete`]: https://releases.nixos.org/nix/nix-2.36.0/manual/command-ref/new-cli/nix3-store-build-trace-delete.html
 [building-traditional]: https://releases.nixos.org/nix/nix-2.36.0/manual/store/building.html#traditional-post-build-processing
