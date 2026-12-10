@@ -1,6 +1,6 @@
 ---
 feature: ca-dyn-drv
-start-date: (fill me in with today's date, YYYY-MM-DD)
+start-date: 2026-12-10
 author: John Ericson (@Ericson2314)
 co-authors: (find a buddy later to help out with the RFC)
 shepherd-team: (names, to be nominated and accepted by RFC steering committee)
