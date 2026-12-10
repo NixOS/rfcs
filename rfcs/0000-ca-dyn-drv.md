@@ -14,8 +14,8 @@ related-issues:
 [summary]: #summary
 
 Finish, and then stabilize and standardize, [content-addressing][content-addressing derivations] and [dynamic][dynamic derivations] derivations.
-The core concepts of both are now sound; what remains is polishing exact formats and protocols, and deciding how much to bundle with other changes to the same interfaces.
-This RFC lays out a roadmap for doing so: which decisions I believe are settled, which are still open, and how we will gather the experience needed to make them.
+The core concepts of both are now sound; now up is polishing exact formats and protocols, and deciding the scope of revisions to core interfaces --- just these features alone, or bundled with other improvements.
+This RFC lays out a roadmap for all this: which decisions I believe are settled, and which are still open.
 
 # Motivation
 [motivation]: #motivation
