@@ -263,14 +263,14 @@ Dynamic derivations do not suffer from these issues, even though they build on c
 
 - while derivation-producing derivations must be content-addressing (since derivations are always content-addressed), the dynamic derivations (outputs of those derivation-producing derivations) themselves could just be input-addressed.
 
-We want to continue implementing what we know we will need now outside of Nix, namely in Hydra.
-The two actually dovetail perfectly, as Hydra will also be useful for larger-scale experimental builds of Nixpkgs to gather the evidence we need.
+Much of what we know we will need outside of Nix has now been implemented in Hydra.
+This dovetails perfectly, as Hydra will also be useful for larger-scale experimental builds of Nixpkgs to gather the evidence we need.
 
 ### Hydra support
 
 Hydra has undergone a major overhaul with a new "queue runner" implementation in Rust.
 This has been in production on hydra.nixos.org since June 2026.
-Now that it has landed, it is the perfect time to implement new features, atop a much easier to maintain foundation.
+It has been providing a much easier-to-maintain foundation for implementing new features.
 
 Hydra has had some content-addressing support for a while, and it has now been reworked for the build trace changes described above.
 Content-addressing derivations are, however, not yet enabled on hydra.nixos.org.
