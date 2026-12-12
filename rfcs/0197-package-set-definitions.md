@@ -515,6 +515,54 @@ pkgs
     └── package-sets.nix ← calls all package sets in pkgs/sets
 ```
 
+## eval performance considerations
+
+Testing results with the proof of concept implementation
+[nixpkgs/pull/482538](https://github.com/NixOS/nixpkgs/pull/482538)
+on a very quiet system (like ~20 processes).
+
+### `fishPlugins`
+
+#### before the PoC
+
+```sh
+$ git log -n1 --oneline
+f7ccd0c4052a (HEAD) setroot: 2.0.2 -> 2.0.4 (#592806)
+
+$ hyperfine "nix eval -f. fishPlugins" --warmup 1
+Benchmark 1: nix eval -f. fishPlugins (10 runs)
+                mean     ±       σ          min     …     max
+  Wall Time    3.634 s   ±   0.020 s      3.606 s   …   3.661 s
+  Memory       337.5 MiB ±     0.1 MiB    337.2 MiB …   337.7 MiB
+
+$ hyperfine "nix eval --impure --expr '(import ./. { }).python3Packages // { pkgs = null; }'" --warmup 1
+Benchmark 1: nix eval --impure --expr '(import ./. { }).python3Packages // { pkgs = null; }' (10 runs)
+                mean     ±       σ          min     …     max
+  Wall Time   59.109 s   ±   0.468 s     58.098 s   …  59.703 s
+  Memory         1.7 GiB ±     0.0 GiB      1.7 GiB …     1.7 GiB
+```
+
+#### after the PoC
+
+```sh
+$ git log -n1 --oneline
+63a6c285b279 (HEAD -> package-sets-location, origin/package-sets-location) python3Packages.*: move low hanging fruit packages to by-name structure
+
+$ hyperfine "nix eval -f. fishPlugins" --warmup 1
+Benchmark 1: nix eval -f. fishPlugins (10 runs)
+                mean     ±       σ          min     …     max
+  Wall Time    3.812 s   ±   0.024 s      3.776 s   …   3.841 s
+  Memory       362.8 MiB ±     0.2 MiB    362.4 MiB …   363.2 MiB
+
+$ hyperfine "nix eval --impure --expr '(import ./. { }).python3Packages // { pkgs = null; }'" --warmup 1
+Benchmark 1: nix eval --impure --expr '(import ./. { }).python3Packages // { pkgs = null; }' (10 runs)
+                mean     ±       σ          min     …     max
+  Wall Time      1.0 min ±     0.0 min      1.0 min …     1.0 min
+  Memory         1.8 GiB ±     0.0 GiB      1.8 GiB …     1.8 GiB
+```
+
+so it is slightly less performant and takes a bit more memory.
+
 # Examples and Interactions
 
 [examples-and-interactions]: #examples-and-interactions
@@ -564,6 +612,7 @@ pkgs
 [drawbacks]: #drawbacks
 
 - only allows top level package sets to benefit from `by-name` benefits
+- eval is slightly slower and takes a bit more ram
 
 # Alternatives
 
