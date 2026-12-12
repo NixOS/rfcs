@@ -521,9 +521,7 @@ Testing results with the proof of concept implementation
 [nixpkgs/pull/482538](https://github.com/NixOS/nixpkgs/pull/482538)
 on a very quiet system (like ~20 processes).
 
-### `fishPlugins`
-
-#### before the PoC
+### before the PoC
 
 ```sh
 $ git log -n1 --oneline
@@ -542,7 +540,7 @@ Benchmark 1: nix eval --impure --expr '(import ./. { }).python3Packages // { pkg
   Memory         1.7 GiB ±     0.0 GiB      1.7 GiB …     1.7 GiB
 ```
 
-#### after the PoC
+### after the PoC
 
 ```sh
 $ git log -n1 --oneline
